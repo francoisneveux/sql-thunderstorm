@@ -1,15 +1,17 @@
 # SQL Thunderstorm demo video
 
 Scripted, reproducible demo: Playwright drives the app and records the screen, then a click /
-keystroke soundtrack and a soft generated music bed are added. Output: `sql-thunderstorm-demo.webm` and
-`sql-thunderstorm-demo.mp4` in this folder.
+keystroke soundtrack and a soft generated music bed are added. Output:
+`sql-thunderstorm-demo.mp4` in this folder. The `.mp4` and its `.gif` preview are committed (shown at the top of the
+main README): re-record only when the demo really changes, each version stays in the git history.
 
 | File | Role |
 |---|---|
-| `record.js` | Scenario (captions in French): Home, executions, History, Settings. Writes `out/video/*.webm` and `out/events.json` (click/key times) |
+| `record.js` | Scenario (captions in English): Home, executions, History, Settings. Writes `out/video/*.webm` and `out/events.json` (click/key times) |
 | `detect.py` | Finds the clicks in the recorded frames (the yellow demo cursor grows while pressed) → `out/clicks_video.json` |
-| `sound.py` | Synthesizes clicks/keys aligned on those frames + the music, muxes them into `.webm` and `.mp4` |
+| `sound.py` | Synthesizes clicks/keys aligned on those frames + the music, muxes them into the `.mp4` |
 | `verify_sync.py` | Checks audio/image sync of a finished video |
+| `preview.py` | Makes the silent `.gif` preview of the main README from the `.mp4` |
 
 ## Prerequisites (once)
 
@@ -23,6 +25,8 @@ pip install -r requirements.txt --target pylib   # numpy + imageio-ffmpeg (bundl
 The dev SQL Servers must be running: `docker compose up -d` at the repository root.
 
 ## Record
+
+The version number of the header is hidden in the video, so it does not go out of date at each release.
 
 The scenario does not sign in: leave the optional authentication off (`SqlThunderstorm:Auth:Enabled`,
 the default). Record against a **fresh** app instance, so the History page only shows the executions of the
@@ -39,6 +43,7 @@ node record.js http://localhost:18999
 python detect.py out/video/<id>.webm
 python sound.py out/video/<id>.webm sql-thunderstorm-demo
 python verify_sync.py sql-thunderstorm-demo.mp4
+python preview.py sql-thunderstorm-demo.mp4 sql-thunderstorm-demo.gif
 
 docker stop sql-thunderstorm-demo
 ```

@@ -1,6 +1,6 @@
 """Synthesizes a click/keystroke soundtrack from events.json and muxes it into the demo video.
 
-Usage: python sound.py <input.webm> <output-base>   (writes <output-base>.webm and <output-base>.mp4)
+Usage: python sound.py <input.webm> <output-base>   (writes <output-base>.mp4)
 Pure stdlib for the audio; ffmpeg comes from imageio-ffmpeg (pip install -r requirements.txt --target pylib).
 Reads out/events.json (record.js) and out/clicks_video.json (detect.py).
 """
@@ -165,7 +165,6 @@ def main():
     graph = "[1:a]apad[c];[2:a]aresample=48000,lowpass=f=1800,volume=0.09,apad[m];[c][m]amix=inputs=2:normalize=0[a]"
     common = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", src, "-i", wav_path, "-i", music_path,
               "-filter_complex", graph, "-map", "0:v", "-map", "[a]", "-shortest"]
-    subprocess.run(common + ["-c:v", "copy", "-c:a", "libopus", "-b:a", "96k", f"{out_base}.webm"], check=True)
     subprocess.run(common + ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
                              "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", f"{out_base}.mp4"], check=True)
     print(f"{len(events)} events, {sum(e['type'] == 'click' for e in events)} clicks")

@@ -27,6 +27,14 @@ const FILES = {
 
 const overlay = `
 (() => {
+  // No version number in the video: it would be outdated at the next release. Added as soon as <html> exists (no flash)
+  const hideVersion = () => {
+    const style = document.createElement('style');
+    style.textContent = '.qs-version { visibility: hidden; }';
+    document.documentElement.appendChild(style);
+  };
+  if (document.documentElement) hideVersion();
+  else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); hideVersion(); } }).observe(document, { childList: true });
   const install = () => {
     if (document.getElementById('demo-cursor')) return;
     const c = document.createElement('div');
@@ -49,7 +57,7 @@ const overlay = `
 (async () => {
   const browser = await chromium.launch();
   const context = await browser.newContext({
-    colorScheme: 'light', locale: 'fr-FR', timezoneId: 'Europe/Paris',
+    colorScheme: 'light', locale: 'en-US', timezoneId: 'Europe/Paris',
     viewport: { width: W, height: H }, recordVideo: { dir: OUT, size: { width: W, height: H } }
   });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
@@ -127,117 +135,117 @@ const overlay = `
   await page.goto(`${BASE}/`);
   await page.mouse.move(W / 2, H / 2);
   await wait(1200);
-  await caption('SQL Thunderstorm : un script SQL, exécuté sur plusieurs bases en parallèle', 2600);
-  await caption('Les scripts sont stockés dans le navigateur ; on coche ceux à exécuter', 300);
+  await caption('SQL Thunderstorm: one SQL script, run on many databases in parallel', 2600);
+  await caption('Scripts are stored in the browser; tick the ones to run', 300);
   await useFile('products.sql', 2400);
 
   // 2. Simple select on Test / Dev
-  await execute('Test', ['Dev'], 'Execute : on choisit un groupe, puis les environnements');
-  await caption("Pendant l'exécution, chaque base ciblée apparaît « running… »", 0);
+  await execute('Test', ['Dev'], 'Execute: pick a group, then its environments');
+  await caption("While running, every target database shows “running…”", 0);
   await waitDone(400);
-  await caption('Une ligne par base : Test / Dev = 6 bases sur 2 serveurs', 2800);
+  await caption('One row per database: Test / Dev = 6 databases on 2 servers', 2800);
   await click(page.locator('[data-result-mode="individual"]'), 500);
-  await caption('Vue détaillée : un bloc par base, avec sa durée', 2400);
+  await caption('Detail view: one block per database, with its duration', 2400);
   await click(page.locator('[data-result-mode="grouped"]'), 600);
 
   // 3. Another group
-  await execute('Billing', ['Dev', 'Dev2'], 'Même script, autre groupe : Billing sur Dev et Dev2');
+  await execute('Billing', ['Dev', 'Dev2'], 'Same script, another group: Billing on Dev and Dev2');
   await waitDone(300);
-  await caption('Seules les 3 bases DbBilling répondent ; les bases DbTest ne sont pas touchées', 3200);
+  await caption('Only the 3 DbBilling databases answer; the DbTest ones are not touched', 3200);
 
   // 4. Several SELECTs in one file
-  await caption('Plusieurs SELECT dans un même fichier…', 300);
+  await caption('Several SELECTs in one file…', 300);
   await useFile('multi-select.sql', 2600);
   await execute('Test', ['Dev', 'Dev2']);
   await waitDone(300);
-  await caption('…un onglet de résultat par SELECT : RESULT 1 = les 2 produits les plus chers', 3000);
+  await caption('…one result tab per SELECT: RESULT 1 = the 2 most expensive products', 3000);
   await click(page.locator('[data-result-set="1"]'), 400);
-  await caption('RESULT 2 = la table ServerInfo, sur les 9 bases', 3000);
+  await caption('RESULT 2 = the ServerInfo table, on all 9 databases', 3000);
 
   // 5. Multi update
-  await caption('Mise à jour en masse : un UPDATE sur toutes les bases', 300);
+  await caption('Bulk update: one UPDATE on every database', 300);
   await useFile('update.sql', 2400);
   await execute('Test', ['Dev', 'Dev2']);
   await waitDone(300);
-  await caption('Chaque base renvoie son nombre de lignes modifiées', 3200);
+  await caption('Each database reports its number of affected rows', 3200);
 
   // 6. ALTER: add an index, then drop it
   // list-indexes.sql (a SELECT only) runs right after, to show whether the index exists
-  await caption("Changement de schéma : ajout d'un index, suivi d'un script qui liste les index", 300);
+  await caption("Schema change: add an index, then run a script that lists the indexes", 300);
   await useFiles(['add-index.sql', 'list-indexes.sql']);
-  await caption("Les scripts cochés s'exécutent dans l'ordre de la liste", 1600);
+  await caption("Ticked scripts run in the order of the list", 1600);
   await execute('Test', ['Dev2']);
   await waitDone(300);
   await click(page.locator('[data-result-file="list-indexes.sql"]'), 400);
-  await caption('IX_Products_Name existe sur les 3 bases de Test / Dev2', 3200);
-  await caption('…puis suppression de cet index, suivie du même script', 300);
+  await caption('IX_Products_Name exists on the 3 databases of Test / Dev2', 3200);
+  await caption('…then drop that index, followed by the same script', 300);
   await useFiles(['drop-index.sql', 'list-indexes.sql']);
   await execute('Test', ['Dev2']);
   await waitDone(300);
   await click(page.locator('[data-result-file="list-indexes.sql"]'), 400);
-  await caption("L'index a disparu : il ne reste que la clé primaire", 3000);
+  await caption("The index is gone: only the primary key is left", 3000);
 
   // 7. History (results stored server-side, 7 days by default)
-  await caption('Nouveau : chaque exécution est conservée côté serveur (7 jours par défaut)', 300);
+  await caption('Every execution is kept on the server (7 days by default)', 300);
   await click(page.locator('a.qs-home', { hasText: 'History' }), 1400);
-  await caption('Menu History : toutes les exécutions, la plus récente en haut', 2800);
+  await caption('History: every execution, most recent first', 2800);
   const historyLink = (file) => page.locator('[data-history-id]', { hasText: file }).first();
-  await caption('Un clic charge une exécution sans recharger la page', 300);
+  await caption('One click loads an execution without reloading the page', 300);
   await click(historyLink('multi-select.sql'), 1600);
   await click(page.locator('details.qs-history-script > summary').first(), 600);
-  await caption('Le script exécuté, son statut et sa durée', 2400);
+  await caption('The script that ran, its status and its duration', 2400);
   await click(page.locator('details.qs-history-script > summary').first(), 500);
-  await caption("Les mêmes vues que sur l'accueil : un onglet par SELECT…", 300);
+  await caption("Same views as on Home: one tab per SELECT…", 300);
   await click(page.locator('[data-result-set="1"]'), 2000);
-  await caption('…le mode groupé ou le détail par base', 300);
+  await caption('…grouped, or detailed per database', 300);
   await click(page.locator('[data-result-mode="individual"]'), 2200);
   await click(page.locator('[data-result-mode="grouped"]'), 600);
   await click(historyLink('update.sql'), 1400);
-  await caption('…et les mêmes exports : CSV, JSON, XLSX ou copie vers Excel / Outlook / Teams', 300);
+  await caption('…and the same exports: CSV, JSON, XLSX, or copy to Excel / Outlook / Teams', 300);
   for (const label of ['CSV', 'JSON', 'XLSX']) {
     await moveTo(page.locator('.qs-export-group button', { hasText: label }));
     await wait(350);
   }
   await click(page.locator('#copyResultsButton'), 2200);
-  await caption('Filtre sur groupe, environnement, fichier ou texte de la requête', 300);
+  await caption('Filter by group, environment, file or query text', 300);
   await type(page.locator('.qs-settings-filter input'), 'UPDATE');
   mark('key'); await page.keyboard.press('Enter');
   await wait(1800);
-  await caption('Au-delà de 7 jours, les exécutions sont purgées ; la place occupée est affichée en bas', 2600);
+  await caption('Executions older than 7 days are purged; the disk space used is shown at the bottom', 2600);
 
   // 8. Restore an execution into the editor, then run it again
-  await caption("Reprendre une exécution : ses scripts remplacent ceux de l'éditeur", 300);
+  await caption("Reopen an execution: its scripts replace those of the editor", 300);
   await click(page.locator('[data-role="history-restore"]:not([data-source])'), 1200);
-  await caption('Confirmation : les scripts actuels seront effacés', 2000);
+  await caption('Confirmation: the current scripts will be replaced', 2000);
   await click(page.locator('#confirmRestoreButton'), 300);
   await page.waitForURL(`${BASE}/`);
   await page.waitForFunction(() => typeof activeTab !== 'undefined' && activeTab === 'update.sql', null, { timeout: 15000 });
-  await caption("Retour à l'accueil : le script est rouvert dans l'éditeur", 2600);
+  await caption("Back to Home: the script is open in the editor again", 2600);
   await click(page.locator('#execute-btn'), 600);
-  await caption("Execute est pré-rempli avec le groupe et les environnements d'origine", 2600);
+  await caption("Execute is prefilled with the original group and environments", 2600);
   await click(page.locator('#confirmExecuteButton'), 400);
   await waitDone(300);
-  await caption('Même exécution, relancée en deux clics', 2800);
-  await caption('En bas de la liste, Clear all efface tous les scripts, après confirmation', 300);
+  await caption('Same execution, run again in two clicks', 2800);
+  await caption('At the bottom of the list, Clear all deletes every script, after confirmation', 300);
   await click(page.locator('#clear-all-btn'), 1600);
   await click(page.locator('#clearAllConfirmModal .btn-danger'), 1400);
 
   // 9. Settings
-  await caption("La configuration s'édite dans Settings et survit aux redéploiements", 300);
+  await caption("The configuration is edited in Settings and survives redeployments", 300);
   await click(page.locator('a.qs-home', { hasText: 'Settings' }), 1400);
-  await caption('À gauche : groupes et environnements ; à droite : un environnement à la fois', 2600);
+  await caption('Left: groups and environments; right: one environment at a time', 2600);
   await click(page.locator('.qs-settings-env-link', { hasText: 'Dev2' }).first(), 1000);
   await click(page.locator('details.qs-settings-server > summary').first(), 1000);
-  await caption('Serveurs repliables, bases compactes, mots de passe chiffrés', 2600);
-  await caption('Le sélecteur Group déplace un environnement vers un autre groupe', 600);
+  await caption('Collapsible servers, compact databases, encrypted passwords', 2600);
+  await caption('The Group selector moves an environment to another group', 600);
   await moveTo(page.locator('#env-group'));
   await wait(1600);
-  await caption('Filtre sur groupe, environnement, serveur ou base', 300);
+  await caption('Filter by group, environment, server or database', 300);
   await type(page.locator('.qs-settings-filter input'), 'billing');
   mark('key'); await page.keyboard.press('Enter');
   await wait(1800);
   await click(page.locator('.qs-settings-group-link', { hasText: 'Billing' }), 1000);
-  await caption('Un groupe = un type de base : on le renomme, le supprime, y ajoute des environnements', 3400);
+  await caption('A group = one kind of database: rename it, delete it, add environments to it', 3400);
 
   await caption('', 600);
   await context.close();
