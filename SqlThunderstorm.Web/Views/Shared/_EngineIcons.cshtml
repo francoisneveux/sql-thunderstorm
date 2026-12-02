@@ -1,0 +1,10 @@
+@using SqlThunderstorm.Domain.Entities
+@using SqlThunderstorm.Web.Models.Configuration
+@model IReadOnlyList<DatabaseEngine>
+@* Logos of the database engines used by a group or an environment (one per engine, in enum order) *@
+<span class="qs-engine-icons">
+    @foreach (DatabaseEngine engine in Model)
+    {
+        <img class="qs-engine-icon" src="@Url.Content(DatabaseEngineDisplay.IconPath(engine))" alt="@DatabaseEngineDisplay.Label(engine)" title="@DatabaseEngineDisplay.Label(engine)" />
+    }
+</span>

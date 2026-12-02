@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SQL Thunderstorm">
+  <!-- Variant for the LIGHT theme: white tile, saturated strokes readable on #f4f6f8 -->
+  <defs>
+    <linearGradient id="qs-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e6f1fa"/>
+    </linearGradient>
+    <linearGradient id="qs-ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00a3e0"/>
+      <stop offset="0.55" stop-color="#0077b6"/>
+      <stop offset="1" stop-color="#4f46e5"/>
+    </linearGradient>
+    <linearGradient id="qs-bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#facc15"/>
+      <stop offset="1" stop-color="#ea580c"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="14" fill="url(#qs-bg)" stroke="#b9c6d4" stroke-width="1.5"/>
+  <!-- Q ring, open at the bottom-right for the bolt tail -->
+  <path d="M44.5 36.76 A16 16 0 1 0 36.76 44.5" fill="none" stroke="url(#qs-ring)" stroke-width="5" stroke-linecap="round"/>
+  <!-- database cylinder -->
+  <g fill="none" stroke="#0077b6" stroke-width="1.8" stroke-linecap="round">
+    <ellipse cx="30" cy="23.5" rx="6.5" ry="2.4" fill="#0077b6" fill-opacity="0.14"/>
+    <path d="M23.5 23.5 V35.5 A6.5 2.4 0 0 0 36.5 35.5 V23.5"/>
+    <path d="M23.5 29.5 A6.5 2.4 0 0 0 36.5 29.5" stroke-opacity="0.7"/>
+  </g>
+  <!-- lightning bolt tail: dark outline so the yellow stays visible on white -->
+  <polygon points="6,0 16,0 11,9 18,9 4,26 8,14 2,14"
+           transform="translate(45.5 45.5) rotate(-42) scale(0.88) translate(-9 -13)"
+           fill="url(#qs-bolt)" stroke="#9a3412" stroke-width="1.6" stroke-linejoin="round"/>
+</svg>

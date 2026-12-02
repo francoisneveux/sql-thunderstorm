@@ -1,0 +1,65 @@
+@model SqlThunderstorm.Web.Models.History.ExecutionDetailViewModel
+@using Humanizer
+@using SqlThunderstorm.Web.Models.History
+
+@* One execution: header and scripts rendered here; the results themselves are embedded as JSON
+   and rendered by sqlthunderstorm.js with the same engine as the Home page (modes, tabs, exports). *@
+@{
+    ExecutionRecord execution = Model.Execution;
+    DateTimeOffset expiresAt = execution.StartedAt + Model.Retention;
+    var data = new
+    {
+        group = execution.Group,
+        environments = execution.Environments,
+        scripts = execution.Scripts.Select(s => new { source = s.Source, query = s.Query, results = s.Results })
+    };
+}
+
+<div class="qs-history-head">
+    <div>
+        <span class="qs-settings-label">EXECUTION</span>
+        <div class="qs-settings-env-name">@HistoryDisplay.LocalTime(execution.StartedAt, Model.TimeZone, "yyyy-MM-dd HH:mm:ss")</div>
+    </div>
+    <div class="qs-history-meta">
+        <span><span class="qs-settings-label">GROUP</span>@execution.Group</span>
+        <span><span class="qs-settings-label">ENVIRONMENTS</span>@string.Join(", ", execution.Environments)</span>
+        <span><span class="qs-settings-label">SIZE</span>@HistoryDisplay.FormatSize(Model.SizeBytes)</span>
+        <span><span class="qs-settings-label">EXPIRES</span>@expiresAt.Humanize(dateToCompareAgainst: Model.Now)</span>
+        <button type="button" class="btn btn-primary btn-sm" data-role="history-restore" title="Replace the scripts of the editor with the scripts of this execution">
+            <i class="bi bi-box-arrow-in-left"></i> Open @(execution.Scripts.Count == 1 ? "script" : $"{execution.Scripts.Count} scripts") in editor
+        </button>
+    </div>
+</div>
+
+<div class="qs-history-scripts">
+    @foreach (ExecutedScript script in execution.Scripts)
+    {
+        int failed = script.Results.Count(r => r.IsError);
+        <details class="qs-history-script">
+            <summary>
+                <i class="bi bi-chevron-right qs-arrow"></i>
+                <span class="qs-dot @HistoryDisplay.StatusDotClass(script.Status, failed)"></span>
+                <span class="qs-history-script-name">@script.Source</span>
+                <span class="qs-settings-server-meta">
+                    <span>@script.Results.Count db@(failed > 0 ? $" · {failed} failed" : "")</span>
+                    @if (script.Status != ExecutionStatus.Completed)
+                    {
+                        <span class="qs-history-status-@script.Status.ToString().ToLowerInvariant()">@script.Status.ToString().ToUpperInvariant()</span>
+                    }
+                    <span>@HistoryDisplay.FormatDuration(script.DurationMs)</span>
+                </span>
+                @if (execution.Scripts.Count > 1)
+                {
+                    <button type="button" class="qs-settings-icon-btn qs-history-restore-one" data-role="history-restore" data-source="@script.Source" title="Open only this script in the editor"><i class="bi bi-box-arrow-in-left"></i></button>
+                }
+            </summary>
+            @if (script.Error is not null)
+            {
+                <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> @script.Error</div>
+            }
+            <pre class="qs-history-query">@script.Query</pre>
+        </details>
+    }
+</div>
+
+<script type="application/json" data-role="history-results">@Json.Serialize(data)</script>

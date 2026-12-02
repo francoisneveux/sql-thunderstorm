@@ -1,0 +1,14 @@
+<Project>
+
+  <PropertyGroup>
+    <!--
+      Version of a local build only (shown in the header). The CI computes the real version from the git tags
+      v<major>.<minor>.<patch> (next patch on each merge into main, <version>-<branch>.<run number> on the other
+      branches) and passes it to the Docker build (-p:Version): no need to edit this value.
+    -->
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <!-- No "+<commit sha>" appended to the informational version shown in the header -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+</Project>

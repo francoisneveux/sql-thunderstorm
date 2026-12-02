@@ -1,0 +1,17 @@
+{
+  "profiles": {
+    "Docker Compose": {
+      "commandName": "DockerCompose",
+      "commandVersion": "1.0",
+      "composeLaunchAction": "LaunchBrowser",
+      "composeLaunchServiceName": "sqlthunderstorm.web",
+      "composeLaunchUrl": "{Scheme}://localhost:{ServicePort}",
+      "serviceActions": {
+        "sqlthunderstorm.web": "StartDebugging",
+        "sqlserver-dev-1": "StartWithoutDebugging",
+        "sqlserver-dev-2": "StartWithoutDebugging",
+        "sqlserver-dev-3": "StartWithoutDebugging"
+      }
+    }
+  }
+}

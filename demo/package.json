@@ -1,0 +1,11 @@
+{
+  "name": "sql-thunderstorm-demo",
+  "private": true,
+  "description": "Scripted SQL Thunderstorm demo video (Playwright)",
+  "scripts": {
+    "record": "node record.js"
+  },
+  "dependencies": {
+    "playwright": "^1.65.1"
+  }
+}

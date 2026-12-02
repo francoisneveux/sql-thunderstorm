@@ -1,0 +1,45 @@
+@model SqlThunderstorm.Web.Models.Home.LicensesViewModel
+
+@{
+    ViewData["Title"] = "Third-Party Licenses";
+}
+
+<div class="qs-scroll-page">
+<div class="qs-license-page">
+    <h1>Third-Party Licenses</h1>
+
+    <section class="qs-license-section">
+        <h2>Libraries</h2>
+        <table class="qs-license-table">
+            <thead>
+                <tr>
+                    <th>Library</th>
+                    <th>Version</th>
+                    <th>License</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (SqlThunderstorm.Web.Models.Home.LicensedPackage library in Model.Libraries)
+                {
+                    <tr>
+                        <td class="name">@library.Name</td>
+                        <td class="muted">@library.Version</td>
+                        <td class="license">@library.License</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+
+    <section class="qs-license-section">
+        <h2>License texts</h2>
+        <ul class="qs-license-links">
+            <li><a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener">MIT License</a></li>
+            <li><a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License, Version 2.0</a></li>
+            <li><a href="https://openfontlicense.org/open-font-license-official-text/" target="_blank" rel="noopener">SIL Open Font License 1.1</a></li>
+            <li><a href="https://opensource.org/license/postgresql" target="_blank" rel="noopener">PostgreSQL License</a></li>
+            <li><a href="https://www.oracle.com/downloads/licenses/oracle-free-license.html" target="_blank" rel="noopener">Oracle Free Use Terms and Conditions</a></li>
+        </ul>
+    </section>
+</div>
+</div>

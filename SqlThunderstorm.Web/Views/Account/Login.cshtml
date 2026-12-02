@@ -1,0 +1,66 @@
+@model SqlThunderstorm.Web.Models.Account.LoginForm
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+
+@{
+    ViewData["Title"] = "Sign in";
+    string? formError = ErrorFor(string.Empty);
+}
+
+@functions {
+    private string? ErrorFor(string key)
+    {
+        string? error = ViewData.ModelState.TryGetValue(key, out ModelStateEntry? entry) && entry.Errors.Count > 0
+            ? entry.Errors[0].ErrorMessage
+            : null;
+
+        return error;
+    }
+
+    private string InvalidClass(string key)
+    {
+        string css = ErrorFor(key) is null ? "" : "is-invalid";
+
+        return css;
+    }
+}
+
+<div class="qs-scroll-page">
+    <div class="qs-login-page">
+        <form class="qs-login-card" method="post" asp-controller="Account" asp-action="Login" novalidate>
+            <div class="qs-login-head">
+                <span class="qs-panel-label">SIGN IN</span>
+            </div>
+
+            @if (formError is not null)
+            {
+                <div class="qs-settings-alert qs-settings-alert-error" id="loginError" role="alert">
+                    <i class="bi bi-exclamation-triangle"></i> @formError
+                </div>
+            }
+
+            <input type="hidden" asp-for="ReturnUrl" />
+
+            <div class="mb-3">
+                <label class="qs-settings-label" asp-for="Username">USER NAME</label>
+                <input class="form-control @InvalidClass(nameof(Model.Username))" asp-for="Username" autocomplete="username" autofocus />
+                @if (ErrorFor(nameof(Model.Username)) is { } usernameError)
+                {
+                    <div class="qs-field-error">@usernameError</div>
+                }
+            </div>
+
+            <div class="mb-4">
+                <label class="qs-settings-label" asp-for="Password">PASSWORD</label>
+                <input class="form-control @InvalidClass(nameof(Model.Password))" asp-for="Password" type="password" value="" autocomplete="current-password" />
+                @if (ErrorFor(nameof(Model.Password)) is { } passwordError)
+                {
+                    <div class="qs-field-error">@passwordError</div>
+                }
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100" id="loginSubmit">
+                <i class="bi bi-box-arrow-in-right"></i> Sign in
+            </button>
+        </form>
+    </div>
+</div>

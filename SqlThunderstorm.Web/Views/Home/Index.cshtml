@@ -1,0 +1,261 @@
+﻿@model SqlThunderstorm.Web.Models.Configuration.SqlThunderstormConfiguration
+@using Microsoft.AspNetCore.Authorization
+@using SqlThunderstorm.Web.Services
+@inject IAuthorizationService AuthorizationService
+
+@{
+    ViewData["Title"] = "Home";
+}
+
+
+    <div class="qs-body">
+
+        <aside class="qs-files-panel" id="files-panel">
+            <div class="qs-ghost-row">
+                <button type="button" id="execute-btn" class="qs-execute-btn" onclick="onExecuteButtonClick()">
+                    <span id="execute-icon-play" class="qs-icon-play bi bi-play-fill"></span>
+                    <span id="execute-icon-stop" class="qs-icon-stop bi bi-stop-fill"></span>
+                    <span id="execute-icon-spin" class="qs-icon-spin bi bi-arrow-repeat"></span>
+                    <span id="execute-label">Execute</span>
+                </button>
+            </div>
+            <div class="qs-panel-label">SQL SCRIPTS</div>
+            <div class="qs-ghost-row qs-ghost-row-spaced">
+                <button type="button" class="qs-ghost-btn" onclick="createFile()">+ New</button>
+                <button type="button" class="qs-ghost-btn" id="import-btn" onclick="openImportModal()">Import</button>
+            </div>
+            <ul class="qs-file-list" id="files-list">
+                <!-- Files will be loaded from localStorage -->
+            </ul>
+            <template id="file-item-template">
+                <li class="qs-file-item">
+                    <input class="form-check-input" type="checkbox" data-role="file-select" checked>
+                    <a href="#" class="qs-file-link" data-role="file-link"></a>
+                    <button type="button" class="qs-file-action" data-role="file-up" title="Move up">
+                        <i class="bi bi-chevron-up"></i>
+                    </button>
+                    <button type="button" class="qs-file-action" data-role="file-down" title="Move down">
+                        <i class="bi bi-chevron-down"></i>
+                    </button>
+                    <button type="button" class="qs-file-action" data-role="file-delete" title="Delete">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </li>
+            </template>
+            @* Hidden by CSS when there is no script (sqlthunderstorm-theme.css) *@
+            <button type="button" class="qs-ghost-btn qs-clear-all" id="clear-all-btn" onclick="clearAllFiles()">
+                <i class="bi bi-trash"></i> Clear all
+            </button>
+        </aside>
+        <partial name="_PanelResizer" model='new PanelResizerViewModel { Name = "files", Label = "scripts panel" }' />
+
+        <section class="qs-main">
+            <div class="qs-tabs">
+                <button class="qs-tab" id="tab-file" data-tab="file" onclick="switchTab('file')">FILES</button>
+                <button class="qs-tab active" data-tab="results" onclick="switchTab('results')">RESULTS</button>
+            </div>
+
+            <div class="qs-editor-area is-hidden" data-tab-content="file">
+                <div class="qs-editor-tabs" id="editor-tabs"></div>
+                <div class="qs-editor-container">
+                    <div id="editor" class="qs-editor"></div>
+                </div>
+            </div>
+
+            <div class="qs-results-area" data-tab-content="results">
+                <partial name="_ResultsPanel" />
+            </div>
+        </section>
+
+
+    </div>
+
+<!-- Modals -->
+
+<!-- Create File Modal -->
+<div class="modal fade" id="createFileModal" tabindex="-1" aria-labelledby="createFileModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="createFileModalLabel">Create New File</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="newFileName" class="form-label">Filename (include .sql extension)</label>
+                    <input type="text" class="form-control" id="newFileName" placeholder="query.sql">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="confirmCreateFile()">Create</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-labelledby="deleteConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteConfirmModalLabel">Confirm Delete</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete <strong id="fileToDelete"></strong>?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" onclick="confirmDeleteFile()">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Clear All Confirmation Modal -->
+<div class="modal fade" id="clearAllConfirmModal" tabindex="-1" aria-labelledby="clearAllConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="clearAllConfirmModalLabel">Clear all scripts</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Delete <strong id="clearAllCount"></strong> from the editor? This cannot be undone.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" onclick="confirmClearAllFiles()">Delete all</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Import Modal: .sql files or .zip/.7z archives, from the computer or a URL -->
+<div class="modal fade" id="importModal" tabindex="-1" aria-labelledby="importModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content qs-import">
+            <div class="modal-header">
+                <h5 class="modal-title" id="importModalLabel">Import SQL scripts</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="qs-import-sources mb-3">
+                    <label class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="import-source" data-role="import-source" value="file" checked />
+                        <span class="form-check-label">Local files</span>
+                    </label>
+                    <label class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="import-source" data-role="import-source" value="url" />
+                        <span class="form-check-label">URL</span>
+                    </label>
+                </div>
+                @* Only the field of the checked source is shown (CSS :has, sqlthunderstorm-theme.css) *@
+                <div class="qs-import-file mb-3">
+                    <label for="importFileInput" class="form-label">.sql files and/or .zip/.7z archives</label>
+                    <input type="file" class="form-control" id="importFileInput" accept=".sql,.zip,.7z" multiple />
+                </div>
+                <div class="qs-import-url mb-3">
+                    <label for="importUrlInput" class="form-label">URL of a .sql, .zip or .7z file</label>
+                    <input type="url" class="form-control" id="importUrlInput" placeholder="https://example.com/scripts.zip" />
+                </div>
+                <label class="form-check">
+                    <input class="form-check-input" type="checkbox" id="importRootOnly" />
+                    <span class="form-check-label">Zip/7z: only the <code>*.sql</code> files at the root of the archive</span>
+                </label>
+                <div class="form-text">Without this option, every .sql file of the archive is imported; a file in a folder is named after it (<code>migrations/001.sql</code> → <code>migrations_001.sql</code>). A script with the same name as an existing one replaces it.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmImportButton" onclick="confirmImport()"><i class="bi bi-box-arrow-in-down"></i> Import</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Execute Modal: choose a group, then the environments of that group -->
+<div class="modal fade" id="executeModal" tabindex="-1" aria-labelledby="executeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="executeModalLabel">EXECUTE ON</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                @if (Model.Groups.Length == 0)
+                {
+                    @if ((await AuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)).Succeeded)
+                    {
+                        <p>No group configured yet. <a asp-controller="Settings" asp-action="Index">Open Settings</a></p>
+                    }
+                    else
+                    {
+                        <p>No group configured yet. Ask an administrator to add one in Settings.</p>
+                    }
+                }
+                @for (int groupIndex = 0; groupIndex < Model.Groups.Length; groupIndex++)
+                {
+                    SqlThunderstorm.Web.Models.Configuration.GroupConfiguration group = Model.Groups[groupIndex];
+                    <div class="qs-exec-group">
+                        <label class="qs-exec-group-head">
+                            <input class="form-check-input" type="radio" name="exec-group" data-role="exec-group" value="@group.Name" checked="@(groupIndex == 0)" />
+                            <span class="qs-exec-group-name">@group.Name</span>
+                            <partial name="_EngineIcons" model="@SqlThunderstorm.Web.Models.Configuration.DatabaseEngineDisplay.EnginesOf(group.Environments.SelectMany(e => e.Servers))" />
+                            <span class="qs-server-count">@group.Environments.Length env</span>
+                        </label>
+                        <div class="qs-exec-envs">
+                            @for (int envIndex = 0; envIndex < group.Environments.Length; envIndex++)
+                            {
+                                SqlThunderstorm.Web.Models.Configuration.EnvironmentConfiguration env = group.Environments[envIndex];
+                                <label class="qs-exec-env">
+                                    <input class="form-check-input" type="checkbox" data-role="exec-env" data-group="@group.Name" value="@env.Name" />
+                                    <span>@env.Name</span>
+                                    <partial name="_EngineIcons" model="@SqlThunderstorm.Web.Models.Configuration.DatabaseEngineDisplay.EnginesOf(env.Servers)" />
+                                    <span class="qs-server-count">@env.Servers.Sum(server => server.Databases.Length) db</span>
+                                </label>
+                                @* Databases targeted by this environment: lets the results show which ones are still running *@
+                                @foreach (SqlThunderstorm.Web.Models.Configuration.ServerConfiguration server in env.Servers)
+                                {
+                                    @foreach (SqlThunderstorm.Web.Models.Configuration.DatabaseConfiguration db in server.Databases)
+                                    {
+                                        <span hidden data-role="exec-target" data-group="@group.Name" data-env="@env.Name" data-server="@server.HostName" data-db="@db.Name"></span>
+                                    }
+                                }
+                            }
+                            <div class="qs-exec-none"><i class="bi bi-exclamation-circle"></i> Check at least one environment.</div>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmExecuteButton" onclick="confirmExecute()"><i class="bi bi-play-fill"></i> Execute</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts
+{
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.43.0/min/vs/loader.min.js"></script>
+    <script language="javascript">
+        require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.43.0/min/vs' } });
+
+        require(["vs/editor/editor.main"], function () {
+            // Same resolution as the theme toggle (sqlthunderstorm.js), including 'system'
+            const resolvedTheme = resolveTheme(localStorage.getItem('sqlthunderstorm.theme') || 'system');
+            const editor = monaco.editor.create(document.getElementById('editor'), {
+                value: '',
+                language: 'sql',
+                theme: resolvedTheme === 'light' ? 'vs' : 'vs-dark',
+                automaticLayout: true,
+                scrollBeyondLastLine: false,
+                fontSize: 14,
+            });
+
+            // Make editor available globally
+            onMonacoEditorReady(editor);
+        });
+    </script>
+}

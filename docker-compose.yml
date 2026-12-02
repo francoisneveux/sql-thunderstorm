@@ -1,0 +1,28 @@
+name: sql-thunderstorm
+
+services:
+  sqlthunderstorm.web:
+    container_name: sql-thunderstorm-web
+    image: ghcr.io/francoisneveux/sql-thunderstorm:latest
+    environment:
+      # Optional login (cookie). Off by default: set SQLTHUNDERSTORM_AUTH_ENABLED=true and a password
+      # (in a .env file or the shell, never here) to protect every page, API and the SignalR hub.
+      # Enabled without a password = the app refuses to start.
+      - SqlThunderstorm__Auth__Enabled=${SQLTHUNDERSTORM_AUTH_ENABLED:-false}
+      # Admin account: everything, Settings included
+      - SqlThunderstorm__Auth__Username=${SQLTHUNDERSTORM_AUTH_USERNAME:-admin}
+      - SqlThunderstorm__Auth__Password=${SQLTHUNDERSTORM_AUTH_PASSWORD:-}
+      # Optional User account: queries and History, no Settings (ignored while its password is empty)
+      - SqlThunderstorm__Auth__Users__0__Username=${SQLTHUNDERSTORM_AUTH_USER_USERNAME:-user}
+      - SqlThunderstorm__Auth__Users__0__Password=${SQLTHUNDERSTORM_AUTH_USER_PASSWORD:-}
+      - SqlThunderstorm__Auth__Users__0__Role=User
+      - SqlThunderstorm__Auth__SessionHours=${SQLTHUNDERSTORM_AUTH_SESSION_HOURS:-12}
+    volumes:
+      # Editable configuration (Settings page) and the keys that encrypt its passwords:
+      # both must outlive the container so changes survive a redeploy.
+      - sql-thunderstorm-data:/app/data
+      - dataprotection-keys:/home/app/.aspnet/DataProtection-Keys
+
+volumes:
+  sql-thunderstorm-data:
+  dataprotection-keys:

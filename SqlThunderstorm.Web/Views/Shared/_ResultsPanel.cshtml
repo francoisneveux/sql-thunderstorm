@@ -1,0 +1,22 @@
+@* Results toolbar (GROUPED / DETAIL, exports), file and result-set tabs, and the container that
+   sqlthunderstorm.js renders into. Shared by Home (live results) and History (stored results). *@
+<div class="qs-results-toolbar">
+    <div class="qs-result-toggle">
+        <button class="qs-tab active" data-result-mode="grouped" onclick="toggleResultMode('grouped')">GROUPED</button>
+        <button class="qs-tab" data-result-mode="individual" onclick="toggleResultMode('individual')">DETAIL</button>
+    </div>
+    <div class="qs-export-group">
+        <button class="qs-btn-sm" onclick="exportCSV()">CSV</button>
+        <button class="qs-btn-sm" onclick="exportJSON()">JSON</button>
+        <button class="qs-btn-sm" onclick="exportXLSX()">XLSX</button>
+        <button class="qs-btn-sm" id="copyResultsButton" onclick="copyResults()" title="Copy to clipboard (pastes as table in Excel, Outlook, Teams)"><span class="bi bi-clipboard"></span> COPY</button>
+    </div>
+</div>
+<div class="qs-result-tabs" id="result-file-tabs"></div>
+<div class="qs-result-tabs qs-result-set-tabs" id="result-set-tabs"></div>
+<div id="results-container" class="qs-results-scroll">
+    <div class="qs-empty-state">
+        <span class="qs-empty-icon bi bi-caret-right-fill"></span>
+        <span>Awaiting execution</span>
+    </div>
+</div>

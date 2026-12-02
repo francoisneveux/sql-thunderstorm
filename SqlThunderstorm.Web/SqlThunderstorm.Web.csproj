@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>ceadd66f-8713-4e8d-91b3-6ca0d4e55cbc</UserSecretsId>
+    <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+    <DockerComposeProjectPath>..\sqlthunderstorm.dcproj</DockerComposeProjectPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Humanizer" Version="3.0.10" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.15" />
+    <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.23.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="11.0.0" />
+    <PackageReference Include="Serilog.Settings.Configuration" Version="11.0.0" />
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SqlThunderstorm.Domain\SqlThunderstorm.Domain.csproj" />
+    <ProjectReference Include="..\SqlThunderstorm.Infrastructure.SQLServer\SqlThunderstorm.Infrastructure.SQLServer.csproj" />
+    <ProjectReference Include="..\SqlThunderstorm.Infrastructure.ClickHouse\SqlThunderstorm.Infrastructure.ClickHouse.csproj" />
+    <ProjectReference Include="..\SqlThunderstorm.Infrastructure.PostgreSql\SqlThunderstorm.Infrastructure.PostgreSql.csproj" />
+    <ProjectReference Include="..\SqlThunderstorm.Infrastructure.MySql\SqlThunderstorm.Infrastructure.MySql.csproj" />
+    <ProjectReference Include="..\SqlThunderstorm.Infrastructure.Oracle\SqlThunderstorm.Infrastructure.Oracle.csproj" />
+  </ItemGroup>
+
+</Project>

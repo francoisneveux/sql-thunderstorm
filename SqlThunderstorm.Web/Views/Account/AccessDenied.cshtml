@@ -1,0 +1,19 @@
+@{
+    ViewData["Title"] = "Access denied";
+}
+
+<div class="qs-scroll-page">
+    <div class="qs-login-page">
+        <div class="qs-login-card" id="accessDenied">
+            <div class="qs-login-head">
+                <span class="qs-panel-label">ACCESS DENIED</span>
+            </div>
+            <p class="qs-access-denied-text">
+                <i class="bi bi-shield-lock"></i>
+                Your account (<span class="qs-mono">@User.Identity?.Name</span>) is not allowed to open this page.
+                Ask an administrator if you need it.
+            </p>
+            <a class="btn btn-primary w-100" asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i> Back to Home</a>
+        </div>
+    </div>
+</div>

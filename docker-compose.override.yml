@@ -1,0 +1,165 @@
+﻿services:
+  sqlserver-dev-1:
+    container_name: sql-thunderstorm-sqlserver-dev-1
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:-P@ssword?2026-1234}
+    entrypoint: ["/bin/bash", "/init.sh", "DbTest_One", "DbTest_Two", "DbTest_Three", "DbBilling_One"]
+    ports:
+      - "14330:1433"
+    volumes:
+      - ./docker/sqlserver/init.sh:/init.sh:ro
+      - sqlserver-dev-1-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  sqlserver-dev-2:
+    container_name: sql-thunderstorm-sqlserver-dev-2
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:-P@ssword?2026-1234}
+    entrypoint: ["/bin/bash", "/init.sh", "DbTest_Four", "DbTest_Five", "DbTest_Six", "DbBilling_Two"]
+    ports:
+      - "14331:1433"
+    volumes:
+      - ./docker/sqlserver/init.sh:/init.sh:ro
+      - sqlserver-dev-2-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  sqlserver-dev-3:
+    container_name: sql-thunderstorm-sqlserver-dev-3
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:-P@ssword?2026-1234}
+    entrypoint: ["/bin/bash", "/init.sh", "DbTest_Seven", "DbTest_Eight", "DbTest_Nine", "DbBilling_Three"]
+    ports:
+      - "14332:1433"
+    volumes:
+      - ./docker/sqlserver/init.sh:/init.sh:ro
+      - sqlserver-dev-3-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  clickhouse-dev:
+    container_name: sql-thunderstorm-clickhouse-dev
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: sqlthunderstorm
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-P@ssword?2026-1234}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "18123:8123"
+    volumes:
+      - ./docker/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - clickhouse-dev-data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8123/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  postgresql-dev:
+    container_name: sql-thunderstorm-postgresql-dev
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sqlthunderstorm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-P@ssword?2026-1234}
+    ports:
+      - "15432:5432"
+    volumes:
+      - ./docker/postgresql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - postgresql-dev-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sqlthunderstorm -d DbCatalog_Two || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  mysql-dev:
+    container_name: sql-thunderstorm-mysql-dev
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-P@ssword?2026-1234}
+      MYSQL_USER: sqlthunderstorm
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-P@ssword?2026-1234}
+    ports:
+      - "13306:3306"
+    volumes:
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - mysql-dev-data:/var/lib/mysql
+    healthcheck:
+      # 127.0.0.1 (TCP) only answers once the init scripts are done (the temporary init server has no network)
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u sqlthunderstorm -p\"$$MYSQL_PASSWORD\" --silent || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  oracle-dev:
+    container_name: sql-thunderstorm-oracle-dev
+    # Oracle Database 23ai Free, prebuilt database (fast start); service FREEPDB1
+    image: gvenzl/oracle-free:23-slim-faststart
+    environment:
+      # SYS/SYSTEM password, and the sqlthunderstorm user created in FREEPDB1 before docker/oracle/init.sql runs
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-P@ssword?2026-1234}
+      APP_USER: sqlthunderstorm
+      APP_USER_PASSWORD: ${ORACLE_PASSWORD:-P@ssword?2026-1234}
+    ports:
+      - "11521:1521"
+    volumes:
+      - ./docker/oracle/init.sql:/container-entrypoint-initdb.d/init.sql:ro
+      - oracle-dev-data:/opt/oracle/oradata
+    healthcheck:
+      # Script of the image: healthy once the database is open (and the init scripts are done)
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  sqlthunderstorm.web:
+    # Dev: built from the source under a local tag (never mixed up with the published ghcr.io image of
+    # docker-compose.yml). Run the published image alone with: docker compose -f docker-compose.yml up -d
+    image: sqlthunderstormweb
+    build:
+      context: .
+      dockerfile: SqlThunderstorm.Web/Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_HTTP_PORTS=8080
+    ports:
+      - "8080"
+    volumes:
+      - ${APPDATA}/Microsoft/UserSecrets:/home/app/.microsoft/usersecrets:ro
+      - ${APPDATA}/Microsoft/UserSecrets:/root/.microsoft/usersecrets:ro
+
+volumes:
+  sqlserver-dev-1-data:
+  sqlserver-dev-2-data:
+  sqlserver-dev-3-data:
+  clickhouse-dev-data:
+  postgresql-dev-data:
+  mysql-dev-data:
+  oracle-dev-data:

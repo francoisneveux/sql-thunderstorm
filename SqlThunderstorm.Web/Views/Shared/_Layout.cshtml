@@ -1,0 +1,114 @@
+﻿@using Microsoft.AspNetCore.Authorization
+@using Microsoft.Extensions.Options
+@using SqlThunderstorm.Web.Models.Configuration
+@using SqlThunderstorm.Web.Services
+@inject IOptions<AuthOptions> AuthOptions
+@inject IAuthorizationService AuthorizationService
+@{
+    string? appVersion = AppVersion.Current;
+    bool authEnabled = AuthOptions.Value.Enabled;
+    bool signedIn = User.Identity?.IsAuthenticated == true;
+    // With the authentication on, the navigation is hidden until the user is signed in (login page)
+    bool showNavigation = !authEnabled || signedIn;
+    bool canOpenSettings = showNavigation && (await AuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)).Succeeded;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - SQL Thunderstorm</title>
+    @* Apply the theme before the first paint (no dark-then-light flash between pages).
+       Must stay in sync with applyTheme() in sqlthunderstorm.js. *@
+    <script>
+        (function () {
+            var pref = 'system';
+            try { pref = localStorage.getItem('sqlthunderstorm.theme') || 'system'; } catch (e) { }
+            var resolved = pref === 'system'
+                ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+                : pref;
+            document.documentElement.setAttribute('data-theme', resolved);
+            document.documentElement.setAttribute('data-theme-pref', pref);
+            // Widths of the resizable side panels (initPanelResizers in sqlthunderstorm.js): sqlthunderstorm.panelWidth.<name>
+            // -> CSS variable --qs-panel-width-<name>, read by the panel's CSS.
+            try {
+                for (var i = 0; i < localStorage.length; i++) {
+                    var key = localStorage.key(i);
+                    var width = key && key.indexOf('sqlthunderstorm.panelWidth.') === 0 ? parseInt(localStorage.getItem(key), 10) : 0;
+                    if (width > 0) document.documentElement.style.setProperty('--qs-panel-width-' + key.substring(27), width + 'px');
+                }
+            } catch (e) { }
+            // Browser time zone, read server-side to render dates in local time (ClientTimeZone.cs).
+            try {
+                var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                if (tz) document.cookie = 'sqlthunderstorm.tz=' + encodeURIComponent(tz) + '; path=/; max-age=31536000; samesite=lax';
+            } catch (e) { }
+        })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="~/favicon.svg" asp-append-version="true" />
+    <link rel="icon" type="image/x-icon" href="~/favicon.ico" />
+    <link rel="stylesheet" href="~/lib/fonts/fonts.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/sqlthunderstorm-theme.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/SqlThunderstorm.Web.styles.css" asp-append-version="true" />
+</head>
+<body>
+    <div id="app">
+        <div class="qs-topbar"></div>
+
+        <header class="qs-header">
+            <div class="qs-header-left">
+                @* One logo per theme, shown/hidden by CSS on html[data-theme] (sqlthunderstorm-theme.css) *@
+                <img class="qs-logo qs-logo-dark" src="~/img/logo-mark-dark.svg" asp-append-version="true" alt="" />
+                <img class="qs-logo qs-logo-light" src="~/img/logo-mark-light.svg" asp-append-version="true" alt="" />
+                <div class="qs-brand">
+                    <span class="qs-title">SQL <span class="qs-title-accent">Thunderstorm</span></span>
+                    <span class="qs-version">@(appVersion is null ? "" : $"v{appVersion}")</span>
+                </div>
+                @if (showNavigation)
+                {
+                    <div class="qs-sep"></div>
+                    <a class="qs-home" asp-area="" asp-controller="Home" asp-action="Index"><i class="bi bi-house-door"></i>Home</a>
+                    <a class="qs-home" asp-area="" asp-controller="History" asp-action="Index"><i class="bi bi-clock-history"></i>History</a>
+                }
+            </div>
+            <div class="qs-header-right">
+                @if (canOpenSettings)
+                {
+                    <a class="qs-home" asp-area="" asp-controller="Settings" asp-action="Index"><i class="bi bi-gear"></i>Settings</a>
+                }
+                @if (showNavigation)
+                {
+                    <a class="qs-home" asp-area="" asp-controller="Home" asp-action="Licenses"><i class="bi bi-file-earmark-text"></i>Licenses</a>
+                }
+                @if (authEnabled && signedIn)
+                {
+                    <span class="qs-user" id="currentUser"><i class="bi bi-person-circle"></i>@User.Identity!.Name<span class="qs-user-role">@(User.IsInRole(nameof(AuthRole.Admin)) ? "admin" : "user")</span></span>
+                    <form class="qs-logout-form" method="post" asp-area="" asp-controller="Account" asp-action="Logout">
+                        <button type="submit" class="qs-logout-btn" id="logoutButton" title="Sign out"><i class="bi bi-box-arrow-right"></i> Sign out</button>
+                    </form>
+                }
+                <div class="qs-theme-toggle">
+                    <button type="button" class="qs-theme-btn" data-theme-btn="system" title="System"><i class="bi bi-circle-half"></i></button>
+                    <button type="button" class="qs-theme-btn" data-theme-btn="dark" title="Dark"><i class="bi bi-moon-stars-fill"></i></button>
+                    <button type="button" class="qs-theme-btn" data-theme-btn="light" title="Light"><i class="bi bi-sun-fill"></i></button>
+                </div>
+            </div>
+        </header>
+
+        <div class="qs-page">
+            @RenderBody()
+        </div>
+    </div>
+
+    <partial name="_MessageModals" />
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
+    <script src="~/lib/aspnet-client-validation/aspnet-validation.min.js" asp-append-version="true"></script>
+    <script src="~/lib/xlsx/xlsx.full.min.js" asp-append-version="true"></script>
+    <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+    <script src="~/js/sqlthunderstorm.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

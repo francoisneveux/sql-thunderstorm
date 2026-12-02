@@ -1,0 +1,298 @@
+name: CI
+
+# Every branch builds, tests and publishes its Docker image to GHCR: main as the next final version (the patch after
+# the last git tag v<major>.<minor>.<patch>, tagged once published), the other branches as
+# <version>-<branch>.<run number>. No pull_request trigger: the push run of a branch already shows its checks on its
+# pull request (a second run per push would be a duplicate); pull requests from forks are not built.
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Part of the version to increment (auto = from the branch name: major/* → major, feature/* → minor, else patch)"
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A newer push cancels the run of the same branch, except on main (never stop a publication halfway)
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Compilation alone, without the databases: a build error shows in a couple of minutes, while the test job is still
+  # pulling the database images. Both jobs run in parallel; the test job compiles again (no artifact to share).
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore SqlThunderstorm.sln
+
+      - name: Build
+        run: dotnet build SqlThunderstorm.sln --no-restore --configuration Release
+
+  # One job per engine, in parallel: each starts only its own databases (docker-compose.override.yml, same ports and
+  # default passwords as on a dev machine, so the integration tests use their defaults) and runs its test project.
+  # fail-fast off: a failing engine does not cancel the others.
+  test:
+    name: Test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: SQL Server
+            id: sqlserver
+            project: SqlThunderstorm.Infrastructure.SQLServer.Test
+            services: sqlserver-dev-1 sqlserver-dev-2 sqlserver-dev-3
+          - name: ClickHouse
+            id: clickhouse
+            project: SqlThunderstorm.Infrastructure.ClickHouse.Test
+            services: clickhouse-dev
+          - name: PostgreSQL
+            id: postgresql
+            project: SqlThunderstorm.Infrastructure.PostgreSql.Test
+            services: postgresql-dev
+          - name: MySQL
+            id: mysql
+            project: SqlThunderstorm.Infrastructure.MySql.Test
+            services: mysql-dev
+          - name: Oracle
+            id: oracle
+            project: SqlThunderstorm.Infrastructure.Oracle.Test
+            services: oracle-dev
+            free-disk: true
+          # Unit tests of the web application: no database
+          - name: Web
+            id: web
+            project: SqlThunderstorm.Web.Test
+            services: ''
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # docker-compose.override.yml mounts ${APPDATA} for the web service (not started here): avoids the unset warning
+      APPDATA: ${{ github.workspace }}/.appdata
+      PROJECT: ${{ matrix.project }}/${{ matrix.project }}.csproj
+      SERVICES: ${{ matrix.services }}
+    steps:
+      # The Oracle image (several GB) plus the NuGet packages may overflow the runner's disk ("No space left on
+      # device"): remove the preinstalled toolchains the build does not use.
+      - name: Free disk space
+        if: matrix.free-disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift /usr/local/share/boost /usr/local/share/powershell /usr/local/share/chromium \
+            /usr/local/lib/node_modules /opt/microsoft/msedge /opt/google/chrome
+          docker image prune --all --force > /dev/null
+          df -h /
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # Pulled and started while the test project builds
+      - name: Start the test databases
+        if: matrix.services != ''
+        run: docker compose up -d $SERVICES
+
+      - name: Build
+        run: dotnet build "$PROJECT" --configuration Release
+
+      - name: Wait for the test databases
+        if: matrix.services != ''
+        timeout-minutes: 15
+        run: docker compose up -d --wait --wait-timeout 840 $SERVICES
+
+      # The SQL Server healthcheck passes as soon as the server answers, before init.sh has created the databases:
+      # wait for the last database of each server (its ServerInfo row is the last thing written).
+      - name: Wait for the SQL Server databases
+        if: matrix.id == 'sqlserver'
+        timeout-minutes: 5
+        run: |
+          for pair in 1:DbBilling_One 2:DbBilling_Two 3:DbBilling_Three; do
+            server="${pair%%:*}"; db="${pair#*:}"
+            until docker exec "sql-thunderstorm-sqlserver-dev-$server" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
+                -P 'P@ssword?2026-1234' -h -1 -b -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM [$db].dbo.ServerInfo" 2>/dev/null \
+                | grep -q '^ *1 *$'; do
+              echo "Waiting for $db on sqlserver-dev-$server..."
+              sleep 3
+            done
+          done
+
+      - name: Test
+        run: >
+          dotnet test "$PROJECT" --no-build --configuration Release
+          --logger "trx" --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.id }}
+          path: TestResults/**/*.trx
+          if-no-files-found: ignore
+
+      - name: Database logs
+        if: failure() && matrix.services != ''
+        run: docker compose logs --no-color --tail 200 $SERVICES
+
+      - name: Stop the test databases
+        if: always() && matrix.services != ''
+        run: docker compose down -v
+
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tags: ${{ steps.meta.outputs.tags }}
+      labels: ${{ steps.meta.outputs.labels }}
+    steps:
+      # Part to bump from the branch name: major/* → major, feature/* → minor, any other branch → patch. On main, the branch is the
+      # head of the pull request merged by this commit (merge, squash or rebase); a direct push to main → patch.
+      # A manual run can force the part (bump input other than auto).
+      - name: Part to bump
+        id: part
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUMP: ${{ inputs.bump || 'auto' }}
+        run: |
+          if [ "$BUMP" != "auto" ]; then
+            part="$BUMP"
+          else
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              branch=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+                --jq '[.[] | select(.merged_at != null)][0].head.ref // ""')
+            else
+              branch="$GITHUB_REF_NAME"
+            fi
+            case "$branch" in
+              major/*) part=major ;;
+              feature/*) part=minor ;;
+              *) part=patch ;;
+            esac
+            echo "Branch: ${branch:-(none, direct push)}"
+          fi
+          echo "Bump: $part"
+          echo "part=$part" >> "$GITHUB_OUTPUT"
+
+      # Next version from the git tags v<major>.<minor>.<patch>, the commit messages are ignored (force_bump).
+      # Computed only (dry run) on every branch; the tag itself is created by the release-tag job once main is published.
+      - name: Next version
+        id: bump
+        uses: mathieudutour/github-tag-action@af99e60ce8132224b8e6ebab5023449fe256ed46 # v7.0.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          dry_run: true
+          release_branches: '.*'
+          force_bump: ${{ steps.part.outputs.part }}
+
+      # main: 1.2.5, 1.2, latest. Other branches: 1.2.5-feature-login.42, feature-login (latest of the branch).
+      # The first tag (highest priority) is the version of the build; the branch name is sanitized by the action.
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.bump.outputs.new_version }},priority=1000,enable=${{ github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.bump.outputs.new_version }},priority=900,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,priority=800,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=${{ steps.bump.outputs.new_version }}-${{ github.head_ref || github.ref_name }}.${{ github.run_number }},priority=1000,enable=${{ github.ref != 'refs/heads/main' }}
+            type=ref,event=branch,priority=900,enable=${{ github.ref != 'refs/heads/main' }}
+
+      - name: Log in to GHCR
+        if: github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # A final version is never overwritten (e.g. image pushed but git tag not created): create the missing git tag.
+      # Checked before the tests so the run fails in seconds.
+      - name: Refuse a final version already published
+        if: github.ref == 'refs/heads/main'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if docker buildx imagetools inspect "$image:$VERSION" > /dev/null 2>&1; then
+            echo "::error::$image:$VERSION is already published without its git tag v$VERSION: create the tag"
+            exit 1
+          fi
+
+  docker-image:
+    name: Docker image
+    needs: [version, build, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pushed only once the tests passed (this job needs build and test)
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: SqlThunderstorm.Web/Dockerfile
+          build-args: VERSION=${{ needs.version.outputs.version }}
+          push: true
+          tags: ${{ needs.version.outputs.tags }}
+          labels: ${{ needs.version.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # The git tag v<version> of a final version, created once its image is published: the next run of main takes the
+  # next patch
+  release-tag:
+    name: Git tag
+    needs: [version, docker-image]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the tag
+        uses: mathieudutour/github-tag-action@af99e60ce8132224b8e6ebab5023449fe256ed46 # v7.0.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          custom_tag: ${{ needs.version.outputs.version }}

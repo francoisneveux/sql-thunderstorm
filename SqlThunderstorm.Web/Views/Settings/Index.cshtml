@@ -1,0 +1,440 @@
+@model SqlThunderstorm.Web.Models.Settings.SettingsViewModel
+@using Humanizer
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+@using SqlThunderstorm.Domain.Entities
+@using SqlThunderstorm.Web.Controllers
+@using SqlThunderstorm.Web.Models.Settings
+@using SqlThunderstorm.Web.Services
+
+@{
+    ViewData["Title"] = "Settings";
+    string? message = TempData[SettingsController.MessageTempDataKey] as string;
+    bool hasErrors = !ViewData.ModelState.IsValid;
+    EnvironmentEditForm? editor = Model.Editor;
+    GroupEditForm? groupEditor = Model.GroupEditor;
+    string? selectedGroup = editor?.OriginalGroup ?? groupEditor?.OriginalName;
+    string? selectedName = editor?.OriginalName;
+    bool isNew = editor is not null && editor.OriginalName is null;
+    bool isNewGroup = groupEditor is not null && groupEditor.OriginalName is null;
+
+    void FieldError(string key)
+    {
+        string? error = ErrorFor(key);
+        if (error is not null)
+        {
+            <div class="qs-field-error">@error</div>
+        }
+    }
+}
+
+@functions {
+    private string? ErrorFor(string key)
+    {
+        string? error = ViewData.ModelState.TryGetValue(key, out ModelStateEntry? entry) && entry.Errors.Count > 0
+            ? entry.Errors[0].ErrorMessage
+            : null;
+
+        return error;
+    }
+
+    private string InvalidClass(string key)
+    {
+        string css = ErrorFor(key) is null ? "" : "is-invalid";
+
+        return css;
+    }
+}
+
+<div class="qs-settings-layout">
+
+    @* ---------- Sidebar: environment list ---------- *@
+    <aside class="qs-settings-sidebar" id="settings-panel">
+        <div class="qs-settings-sidebar-head">
+            <span class="qs-panel-label">GROUPS</span>
+            <span class="qs-settings-count">@Model.GroupNames.Count</span>
+        </div>
+        <form method="get" asp-action="Index" class="qs-settings-filter">
+            <i class="bi bi-search"></i>
+            <input class="form-control form-control-sm" type="search" name="q" value="@Model.Filter" placeholder="Filter group, env, server, db" aria-label="Filter" />
+        </form>
+
+        <nav class="qs-settings-env-list">
+            @if (Model.Groups.Count == 0)
+            {
+                <div class="qs-settings-env-none">@(string.IsNullOrWhiteSpace(Model.Filter) ? "No group yet." : "No match.")</div>
+            }
+            @foreach (GroupSummary group in Model.Groups)
+            {
+                bool groupActive = groupEditor is not null && string.Equals(group.Name, selectedGroup, StringComparison.OrdinalIgnoreCase);
+                <div class="qs-settings-group">
+                    <a class="qs-settings-group-link @(groupActive ? "active" : "")" asp-action="Index" asp-route-group="@group.Name" asp-route-q="@Model.Filter" title="Edit group">
+                        <i class="bi bi-collection"></i>
+                        <span class="qs-settings-group-name">@group.Name</span>
+                        <partial name="_EngineIcons" model="@group.Engines" />
+                        <span class="qs-settings-env-link-meta">@group.TotalEnvironmentCount env</span>
+                    </a>
+                    @foreach (EnvironmentSummary environment in group.Environments)
+                    {
+                        bool active = editor is not null
+                            && string.Equals(group.Name, selectedGroup, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(environment.Name, selectedName, StringComparison.OrdinalIgnoreCase);
+                        <a class="qs-settings-env-link @(active ? "active" : "")" asp-action="Index" asp-route-group="@group.Name" asp-route-env="@environment.Name" asp-route-q="@Model.Filter">
+                            <span class="qs-settings-env-link-name">@environment.Name</span>
+                            <partial name="_EngineIcons" model="@environment.Engines" />
+                            <span class="qs-settings-env-link-meta">@environment.ServerCount srv · @environment.DatabaseCount db</span>
+                        </a>
+                    }
+                    <a class="qs-settings-env-add @(isNew && string.Equals(editor!.Group, group.Name, StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-action="New" asp-route-group="@group.Name" asp-route-q="@Model.Filter"><i class="bi bi-plus-lg"></i> environment</a>
+                </div>
+            }
+        </nav>
+
+        <div class="qs-settings-sidebar-foot">
+            <a class="btn btn-secondary btn-sm w-100 @(isNewGroup ? "active" : "")" asp-action="NewGroup" asp-route-q="@Model.Filter"><i class="bi bi-plus-lg"></i> Group</a>
+            <div class="qs-settings-file" title="@Model.ConfigFilePath"><i class="bi bi-hdd"></i> @Model.ConfigFilePath</div>
+        </div>
+    </aside>
+    <partial name="_PanelResizer" model='new PanelResizerViewModel { Name = "settings", Label = "environment list" }' />
+
+    @* ---------- Detail: one environment ---------- *@
+    <section class="qs-settings-detail">
+        <div class="qs-settings-detail-inner">
+
+            @if (message is not null)
+            {
+                <div class="qs-settings-alert qs-settings-alert-ok"><i class="bi bi-check-circle"></i> @message</div>
+            }
+
+            @if (groupEditor is not null)
+            {
+                <form method="post" asp-action="SaveGroup" autocomplete="off" novalidate>
+                    <input type="hidden" name="OriginalName" value="@groupEditor.OriginalName" />
+                    <input type="hidden" name="q" value="@Model.Filter" />
+                    <div class="qs-settings-detail-head">
+                        <div class="qs-settings-grow">
+                            <label class="qs-settings-label" for="group-name">@(isNewGroup ? "NEW GROUP" : "GROUP")</label>
+                            <input class="form-control qs-settings-env-name @InvalidClass("Name")" id="group-name" name="Name" value="@groupEditor.Name" placeholder="e.g. Billing databases" />
+                            @{ FieldError("Name"); }
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-floppy"></i> Save</button>
+                        @if (!isNewGroup)
+                        {
+                            <button type="button" class="btn btn-secondary btn-sm qs-settings-remove" title="Delete group" data-bs-toggle="modal" data-bs-target="#deleteGroupModal"><i class="bi bi-trash"></i></button>
+                        }
+                    </div>
+                    @if (hasErrors)
+                    {
+                        <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> Not saved: fix the highlighted fields.</div>
+                    }
+                    <p class="qs-settings-group-help">
+                        A group gathers the environments of one kind of database (e.g. <span class="qs-mono">Billing</span> on Dev, Staging, Prod).
+                        When executing, you pick a group, then the environments to run on.
+                    </p>
+                    @if (!isNewGroup)
+                    {
+                        <a class="btn btn-secondary btn-sm" asp-action="New" asp-route-group="@groupEditor.OriginalName" asp-route-q="@Model.Filter"><i class="bi bi-plus-lg"></i> Environment in this group</a>
+                    }
+                </form>
+
+                @if (!isNewGroup)
+                {
+                    <div class="modal fade" id="deleteGroupModal" tabindex="-1" aria-labelledby="deleteGroupModalLabel" aria-hidden="true">
+                        <div class="modal-dialog">
+                            <form class="modal-content" method="post" asp-action="DeleteGroup">
+                                <input type="hidden" name="originalName" value="@groupEditor.OriginalName" />
+                                <input type="hidden" name="q" value="@Model.Filter" />
+                                <div class="modal-header">
+                                    <h5 class="modal-title" id="deleteGroupModalLabel">DELETE GROUP</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    Delete group <strong>@groupEditor.OriginalName</strong> and its @("environment".ToQuantity(Model.GroupEditorEnvironmentCount))? This cannot be undone.
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-danger">Delete</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                }
+            }
+            else if (editor is null)
+            {
+                <div class="qs-empty-state qs-settings-empty">
+                    <i class="bi bi-collection qs-empty-icon"></i>
+                    <div>Create a group, then add its environments.</div>
+                </div>
+            }
+            else
+            {
+                EnvironmentForm environment = editor.Environment;
+                string envPrefix = "Environment";
+
+                <form method="post" asp-action="Save" autocomplete="off" novalidate>
+                    <input type="hidden" name="OriginalGroup" value="@editor.OriginalGroup" />
+                    <input type="hidden" name="OriginalName" value="@editor.OriginalName" />
+                    <input type="hidden" name="q" value="@Model.Filter" />
+
+                    <div class="qs-settings-detail-head">
+                        <div class="qs-settings-group-select">
+                            <label class="qs-settings-label" for="env-group">GROUP</label>
+                            <select class="form-select @InvalidClass("Group")" id="env-group" name="Group">
+                                @foreach (string groupName in Model.GroupNames)
+                                {
+                                    <option value="@groupName" selected="@string.Equals(groupName, editor.Group, StringComparison.OrdinalIgnoreCase)">@groupName</option>
+                                }
+                            </select>
+                            @{ FieldError("Group"); }
+                        </div>
+                        <div class="qs-settings-grow">
+                            <label class="qs-settings-label" for="env-name">@(isNew ? "NEW ENVIRONMENT" : "ENVIRONMENT")</label>
+                            <input class="form-control qs-settings-env-name @InvalidClass($"{envPrefix}.Name")" id="env-name" name="@($"{envPrefix}.Name")" value="@environment.Name" placeholder="e.g. Production" />
+                            @{ FieldError($"{envPrefix}.Name"); }
+                        </div>
+                        @* Save comes first so Enter in a field submits the form as a save. *@
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-floppy"></i> Save</button>
+                        @if (!isNew)
+                        {
+                            <button type="button" class="btn btn-secondary btn-sm qs-settings-remove" title="Delete environment" data-bs-toggle="modal" data-bs-target="#deleteEnvironmentModal"><i class="bi bi-trash"></i></button>
+                        }
+                    </div>
+
+                    @if (hasErrors)
+                    {
+                        <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> Not saved: fix the highlighted fields.</div>
+                    }
+
+                    <div class="qs-settings-section-head">
+                        <span class="qs-panel-label">SERVERS</span>
+                        <button type="submit" class="btn btn-secondary btn-sm" formaction="@Url.Action("AddServer")"><i class="bi bi-plus-lg"></i> Server</button>
+                    </div>
+                    @{ FieldError($"{envPrefix}.Servers"); }
+
+                    @for (int s = 0; s < environment.Servers.Count; s++)
+                    {
+                        ServerForm server = environment.Servers[s];
+                        string srvPrefix = $"{envPrefix}.Servers[{s}]";
+                        string srvId = $"srv-{s}";
+                        bool hasServerPassword = !string.IsNullOrEmpty(server.DefaultPasswordToken);
+                        bool open = Model.OpenServers.Contains(s);
+                        string title = string.IsNullOrWhiteSpace(server.HostName) ? "New server" : $"{server.HostName}:{server.Port}";
+                        // Back on this server's databases after the post (anchor of the DATABASES head)
+                        string? browseAction = Url.Action("BrowseDatabases", new { server = s });
+                        string browseUrl = $"{browseAction}#{srvId}-databases";
+
+                        <details class="qs-settings-server" open="@open">
+                            <summary>
+                                <span class="qs-arrow bi bi-chevron-right"></span>
+                                <partial name="_EngineIcons" model="@(new[] { server.Engine })" />
+                                <span class="qs-settings-server-title">@title</span>
+                                <span class="qs-settings-server-meta">
+                                    @if (!string.IsNullOrWhiteSpace(server.DefaultUserName))
+                                    {
+                                        <span><i class="bi bi-person"></i> @server.DefaultUserName</span>
+                                    }
+                                    @if (hasServerPassword)
+                                    {
+                                        <span title="Password set"><i class="bi bi-key"></i></span>
+                                    }
+                                    <span>@server.Databases.Count db</span>
+                                </span>
+                            </summary>
+
+                            <div class="qs-settings-server-body">
+                                <div class="qs-settings-server-grid">
+                                    <div>
+                                        <label class="qs-settings-label" for="@srvId-engine">ENGINE</label>
+                                        <select class="form-select form-select-sm qs-settings-engine @InvalidClass($"{srvPrefix}.Engine")" id="@srvId-engine" name="@($"{srvPrefix}.Engine")">
+                                            @foreach (DatabaseEngine engine in Enum.GetValues<DatabaseEngine>())
+                                            {
+                                                <option value="@engine" selected="@(engine == server.Engine)">@SqlThunderstorm.Web.Models.Configuration.DatabaseEngineDisplay.Label(engine)</option>
+                                            }
+                                        </select>
+                                        @{ FieldError($"{srvPrefix}.Engine"); }
+                                    </div>
+                                    <div>
+                                        <label class="qs-settings-label" for="@srvId-host">HOST</label>
+                                        <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.HostName")" id="@srvId-host" name="@($"{srvPrefix}.HostName")" value="@server.HostName" placeholder="sql01.example.com" />
+                                        @{ FieldError($"{srvPrefix}.HostName"); }
+                                    </div>
+                                    <div>
+                                        <label class="qs-settings-label" for="@srvId-port">PORT</label>
+                                        <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.Port")" id="@srvId-port" name="@($"{srvPrefix}.Port")" value="@server.Port" type="number" min="1" max="65535"
+                                               title="Default ports: SQL Server 1433, ClickHouse 8123 (HTTP) or 8443 (HTTPS), PostgreSQL 5432, MySQL 3306, Oracle 1521" />
+                                        @{ FieldError($"{srvPrefix}.Port"); }
+                                    </div>
+                                    <div>
+                                        <label class="qs-settings-label" for="@srvId-user">DEFAULT USER</label>
+                                        <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.DefaultUserName")" id="@srvId-user" name="@($"{srvPrefix}.DefaultUserName")" value="@server.DefaultUserName" />
+                                        @{ FieldError($"{srvPrefix}.DefaultUserName"); }
+                                    </div>
+                                    <div>
+                                        <label class="qs-settings-label" for="@srvId-pwd">DEFAULT PASSWORD</label>
+                                        <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.DefaultPassword")" id="@srvId-pwd" name="@($"{srvPrefix}.DefaultPassword")" type="password" autocomplete="new-password"
+                                               placeholder="@(hasServerPassword ? "•••••• unchanged" : "none")" />
+                                        <input type="hidden" name="@($"{srvPrefix}.DefaultPasswordToken")" value="@server.DefaultPasswordToken" />
+                                        @if (hasServerPassword)
+                                        {
+                                            <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@($"{srvPrefix}.ClearDefaultPassword")" value="true" /> clear</label>
+                                        }
+                                        <input type="hidden" name="@($"{srvPrefix}.ClearDefaultPassword")" value="false" />
+                                        @{ FieldError($"{srvPrefix}.DefaultPassword"); }
+                                    </div>
+                                </div>
+
+                                <div class="qs-settings-section-head qs-settings-db-head" id="@srvId-databases">
+                                    <span class="qs-settings-label">DATABASES</span>
+                                    <div class="qs-settings-db-actions">
+                                        @* Oracle only (shown by CSS when the ENGINE select is on Oracle): a connection needs a service. *@
+                                        <input class="form-control form-control-sm qs-settings-service @InvalidClass($"{srvPrefix}.ServiceName")" name="@($"{srvPrefix}.ServiceName")"
+                                               value="@ServerDatabaseSelection.DefaultServiceName(server)" placeholder="Service, e.g. FREEPDB1" aria-label="Oracle service to browse"
+                                               title="Oracle: service whose schemas Browse lists (as SERVICE/SCHEMA). Not saved." />
+                                        <button type="submit" class="btn btn-secondary btn-sm" formaction="@browseUrl"
+                                                title="List the databases of this server with the credentials above (a typed password is used even before Save)"><i class="bi bi-search"></i> Browse</button>
+                                        <button type="submit" class="btn btn-secondary btn-sm" formaction="@Url.Action("AddDatabase", new { server = s })"><i class="bi bi-plus-lg"></i> Database</button>
+                                    </div>
+                                </div>
+                                @{ FieldError($"{srvPrefix}.ServiceName"); }
+                                @{ FieldError($"{srvPrefix}.Databases"); }
+
+                                <div class="qs-settings-db-grid">
+                                    @for (int d = 0; d < server.Databases.Count; d++)
+                                    {
+                                        DatabaseForm database = server.Databases[d];
+                                        string dbPrefix = $"{srvPrefix}.Databases[{d}]";
+                                        bool hasDbPassword = !string.IsNullOrEmpty(database.PasswordToken);
+                                        bool hasCustomUser = !string.IsNullOrWhiteSpace(database.Username);
+                                        bool credentialsOpen = ErrorFor($"{dbPrefix}.Username") is not null || ErrorFor($"{dbPrefix}.Password") is not null;
+                                        string credentialsLabel = hasCustomUser
+                                            ? database.Username!
+                                            : hasDbPassword ? "custom password" : "server credentials";
+
+                                        <div class="qs-settings-db">
+                                            <div class="qs-settings-db-row">
+                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Name")" name="@($"{dbPrefix}.Name")" value="@database.Name" placeholder="Database name" aria-label="Database name"
+                                                       title="Oracle: a service name (e.g. FREEPDB1), or SERVICE/SCHEMA to also set the current schema" />
+                                                @if (server.Databases.Count > 1)
+                                                {
+                                                    <button type="submit" class="qs-settings-icon-btn qs-settings-remove" title="Remove database" formaction="@Url.Action("RemoveDatabase", new { server = s, database = d })"><i class="bi bi-x-lg"></i></button>
+                                                }
+                                            </div>
+                                            @{ FieldError($"{dbPrefix}.Name"); }
+                                            <details class="qs-settings-creds" open="@credentialsOpen">
+                                                <summary class="@(hasCustomUser || hasDbPassword ? "custom" : "")"><i class="bi bi-key"></i> @credentialsLabel</summary>
+                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Username")" name="@($"{dbPrefix}.Username")" value="@database.Username" placeholder="User (server default)" aria-label="Database user" />
+                                                @{ FieldError($"{dbPrefix}.Username"); }
+                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Password")" name="@($"{dbPrefix}.Password")" type="password" autocomplete="new-password" aria-label="Database password"
+                                                       placeholder="@(hasDbPassword ? "•••••• unchanged" : "Password (server default)")" />
+                                                @if (hasDbPassword)
+                                                {
+                                                    <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@($"{dbPrefix}.ClearPassword")" value="true" /> clear password</label>
+                                                }
+                                                <input type="hidden" name="@($"{dbPrefix}.PasswordToken")" value="@database.PasswordToken" />
+                                                <input type="hidden" name="@($"{dbPrefix}.ClearPassword")" value="false" />
+                                                @{ FieldError($"{dbPrefix}.Password"); }
+                                            </details>
+                                        </div>
+                                    }
+                                </div>
+
+                                @if (environment.Servers.Count > 1)
+                                {
+                                    <div class="qs-settings-server-foot">
+                                        <button type="submit" class="btn btn-secondary btn-sm qs-settings-remove" formaction="@Url.Action("RemoveServer", new { server = s })"><i class="bi bi-trash"></i> Remove server</button>
+                                    </div>
+                                }
+                            </div>
+                        </details>
+                    }
+                    @if (Model.Browse is not null && Model.Browse.ServerIndex < environment.Servers.Count)
+                    {
+                        ServerBrowse browse = Model.Browse;
+                        ServerForm browsed = environment.Servers[browse.ServerIndex];
+                        string browsedTitle = string.IsNullOrWhiteSpace(browsed.HostName) ? "New server" : $"{browsed.HostName}:{browsed.Port}";
+                        int addable = browse.Databases.Count(b => !b.IsConfigured);
+                        string? addSelectedAction = Url.Action("AddDatabases", new { server = browse.ServerIndex });
+                        string addSelectedUrl = $"{addSelectedAction}#srv-{browse.ServerIndex}-databases";
+
+                        @* Inside the form: the ticked checkboxes are posted with it by "Add selected". Opened on load by sqlthunderstorm.js. *@
+                        <div class="modal fade" id="browseDatabasesModal" tabindex="-1" aria-labelledby="browseDatabasesModalLabel" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-scrollable">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <h5 class="modal-title" id="browseDatabasesModalLabel">DATABASES ON @browsedTitle</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        @if (browse.ErrorMessage is not null)
+                                        {
+                                            <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> Could not list the databases: @browse.ErrorMessage</div>
+                                        }
+                                        else if (browse.Databases.Count == 0)
+                                        {
+                                            <div class="qs-settings-browse-summary">No user database found on this server.</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="qs-settings-browse-filter">
+                                                <i class="bi bi-search"></i>
+                                                <input class="form-control form-control-sm" type="search" id="browseDatabasesFilter" placeholder="Filter databases" aria-label="Filter databases" autocomplete="off" />
+                                            </div>
+                                            <div class="qs-settings-browse-summary">
+                                                @("database".ToQuantity(browse.Databases.Count)) · @(addable == 0 ? "all already added" : $"{addable} not added yet")
+                                            </div>
+                                            <div class="qs-settings-browse-list">
+                                                @foreach (BrowsedDatabase found in browse.Databases)
+                                                {
+                                                    <label class="qs-settings-browse-item @(found.IsConfigured ? "configured" : "")" data-role="browse-item" data-name="@found.Name.ToLowerInvariant()">
+                                                        <input class="form-check-input" type="checkbox" name="selected" value="@found.Name" checked="@found.IsConfigured" disabled="@found.IsConfigured" />
+                                                        <span class="qs-settings-browse-name">@found.Name</span>
+                                                        @if (found.IsConfigured)
+                                                        {
+                                                            <span class="qs-settings-browse-tag">already added</span>
+                                                        }
+                                                    </label>
+                                                }
+                                            </div>
+                                            <div class="qs-settings-browse-summary" id="browseDatabasesNoMatch" hidden>No database matches the filter.</div>
+                                        }
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                        @if (addable > 0)
+                                        {
+                                            <button type="submit" class="btn btn-primary" formaction="@addSelectedUrl"><i class="bi bi-plus-lg"></i> Add selected</button>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </form>
+
+                @if (!isNew)
+                {
+                    <div class="modal fade" id="deleteEnvironmentModal" tabindex="-1" aria-labelledby="deleteEnvironmentModalLabel" aria-hidden="true">
+                        <div class="modal-dialog">
+                            <form class="modal-content" method="post" asp-action="Delete">
+                                <input type="hidden" name="originalGroup" value="@editor.OriginalGroup" />
+                                <input type="hidden" name="originalName" value="@editor.OriginalName" />
+                                <input type="hidden" name="q" value="@Model.Filter" />
+                                <div class="modal-header">
+                                    <h5 class="modal-title" id="deleteEnvironmentModalLabel">DELETE ENVIRONMENT</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    Delete <strong>@editor.OriginalName</strong> from group <strong>@editor.OriginalGroup</strong>, with its @("server".ToQuantity(environment.Servers.Count))? This cannot be undone.
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-danger">Delete</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </section>
+</div>

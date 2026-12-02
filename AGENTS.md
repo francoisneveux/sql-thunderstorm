@@ -1,0 +1,670 @@
+# AGENTS.md
+
+This file provides guidance to AI coding agents working with code in this repository.
+
+## Project Overview
+
+SQL Thunderstorm is a .NET 10.0 solution for executing SQL queries across multiple databases concurrently (SQL Server, ClickHouse, PostgreSQL, MySQL and Oracle). The application follows Clean Architecture principles with clear separation between domain logic, infrastructure implementations, and web presentation.
+
+## Solution Structure
+
+The solution consists of 13 projects organized by architectural layer:
+
+- **SqlThunderstorm.Domain** - Core domain entities, interfaces, and business logic (no external dependencies)
+- **SqlThunderstorm.Infrastructure.SQLServer** - SQL Server `ISqlEngine` using Microsoft.Data.SqlClient (depends on Domain)
+- **SqlThunderstorm.Infrastructure.ClickHouse** - ClickHouse `ISqlEngine` using ClickHouse.Driver (depends on Domain)
+- **SqlThunderstorm.Infrastructure.PostgreSql** - PostgreSQL `ISqlEngine` using Npgsql (depends on Domain)
+- **SqlThunderstorm.Infrastructure.MySql** - MySQL/MariaDB `ISqlEngine` using MySqlConnector (depends on Domain)
+- **SqlThunderstorm.Infrastructure.Oracle** - Oracle `ISqlEngine` using the managed ODP.NET `Oracle.ManagedDataAccess.Core` (depends on Domain)
+- **SqlThunderstorm.Web** - ASP.NET Core MVC web application with API controllers (entry point)
+- **SqlThunderstorm.Infrastructure.SQLServer.Test** / **SqlThunderstorm.Infrastructure.ClickHouse.Test** / **SqlThunderstorm.Infrastructure.PostgreSql.Test** / **SqlThunderstorm.Infrastructure.MySql.Test** / **SqlThunderstorm.Infrastructure.Oracle.Test** - xUnit test projects for the engines
+- **SqlThunderstorm.Web.Test** - xUnit unit tests of Web logic (`ServerDatabaseSelection`, `SettingsFormMapper`)
+
+### Web Project Organization
+
+The Web project follows a clean separation of concerns:
+
+**Controllers (organized by use case):**
+- `HomeController` - MVC controller for serving views (Index, Error)
+- `AccountController` - Login/Logout/AccessDenied of the optional authentication (`/Account/Login`, `[AllowAnonymous]`)
+- `EnvironmentsController` - API controller for environment configuration (`/api/environments`)
+- `QueryExecutionController` - API controller for SQL query execution (`/api/queryexecution`)
+
+**Models:**
+- `Models/Configuration/` - Configuration classes for binding appsettings.json
+- `Models/QueryExecution/` - Request DTOs for API endpoints
+- `Models/ErrorViewModel.cs` - View model for error page
+
+## Key Architectural Patterns
+
+### Domain Layer
+- Uses immutable entities with `required` and `init` properties (e.g., `Server`, `Database`, `DataResult`)
+- Domain services defined as interfaces (e.g., `ISqlService`)
+- Event-driven pattern using custom EventArgs for result notifications (`OnResultReceivedEventArgs`)
+- `SqlService` (Domain, implements `ISqlService`) runs a script on several databases in parallel (`Task.WhenAll`) and routes each database to the `ISqlEngine` of its server's `Server.Engine` (`DatabaseEngine` enum); a database whose engine has no registered `ISqlEngine` gets an error result instead of failing the run
+
+### Infrastructure Layer (one project per DBMS)
+- `SqlServerEngine` (`SqlThunderstorm.Infrastructure.SQLServer`) implements `ISqlEngine` for `DatabaseEngine.SqlServer` with Microsoft.Data.SqlClient (`SqlDataReader`, every result set kept, even empty)
+- Connection strings built dynamically with fallback from database-specific to server-default credentials
+- An `ISqlEngine` reports connection/SQL errors in `DataResult.ErrorMessage` (never throws except on cancellation) so the other databases keep executing
+- `ISqlEngine.ListDatabasesAsync(server, serviceName)` lists the user databases of a server with its **default** credentials, sorted, system databases excluded ("Browse" of the Settings page, through `ISqlService.ListDatabasesAsync`); errors go to `DatabaseListResult.ErrorMessage`, never thrown; connection timeout 10 s. SQL Server: `sys.databases` with `database_id > 4` (from `master`). ClickHouse: `system.databases` without `system`/`INFORMATION_SCHEMA`/`information_schema`. PostgreSQL: `pg_database` without templates and `datallowconn = false` (connected to `postgres`). MySQL: `SHOW DATABASES` without `information_schema`, `mysql`, `performance_schema`, `sys` (`MySqlEngine.IsSystemSchema`). Oracle: needs `serviceName` (a connection needs a service); lists the schemas of `all_users` with `oracle_maintained = 'N'` as `SERVICE/SCHEMA` (`OracleTarget.Format`)
+- `ClickHouseEngine` (`SqlThunderstorm.Infrastructure.ClickHouse`) implements `ISqlEngine` for `DatabaseEngine.ClickHouse` with the official `ClickHouse.Driver` (HTTP interface; port 8443 or 443 = HTTPS, any other = HTTP, default user `default`):
+  - ClickHouse runs **one statement per query**: `ClickHouseScriptSplitter` splits the script on `;` (ignoring strings, quoted identifiers, `--`/`#`/`/* */` comments) and the statements run in order on one connection; the first failing one stops the script (`Statement N: …` when there are several)
+  - `ClickHouseValueConverter` makes values serializable everywhere (SignalR, history, exports): big integers (`Int128`, `UInt256`…) and IPs → text, `Array`/`Tuple`/`Map`/JSON → JSON string (`Array(UInt8)` included, read as `byte[]`)
+  - `RecordsAffected` = `written_rows` of the query stats (INSERTs only; mutations are asynchronous and DDL writes nothing, so 0 → null)
+  - Cancellation: every statement has a `query_id`; on cancel `KILL QUERY … ASYNC` is sent on a new connection (closing the HTTP request does not reliably stop the query server-side), and the error is rethrown as `OperationCanceledException`
+- `PostgreSqlEngine` (`SqlThunderstorm.Infrastructure.PostgreSql`) implements `ISqlEngine` for `DatabaseEngine.PostgreSql` with Npgsql (default port 5432, default user `postgres`, Npgsql's default SSL mode `Prefer`):
+  - The whole script is **one command**: Npgsql splits the statements (dollar quotes included) and PostgreSQL runs them in **one implicit transaction**, like pgAdmin: a failing statement rolls the previous ones back, and `VACUUM`, `CREATE DATABASE`, `CREATE INDEX CONCURRENTLY` must be run alone
+  - `PostgreSqlValueConverter`: arrays/`hstore` → JSON string, `bytea` → `\x…` hex, bit strings → `0101`, `inet`/ranges/geometric types → their text, NaN/Infinity → text (JSON has none). Values .NET cannot hold are read as text: an `interval` with months (`1 year 2 mons 3 days 04:05:06`) and a `numeric` beyond `decimal` or NaN (exact text decoded from its binary format)
+  - Unquoted identifiers are folded to lower case by PostgreSQL: result columns of `SELECT Id FROM Products` come back as `id`
+  - `RecordsAffected` = Npgsql's `RecordsAffected` (INSERT/UPDATE/DELETE/MERGE, SELECT excluded; -1 → null). Cancellation is native (Npgsql sends a cancel request to the server)
+- `MySqlEngine` (`SqlThunderstorm.Infrastructure.MySql`) implements `ISqlEngine` for `DatabaseEngine.MySql` with MySqlConnector (MySQL and MariaDB; default port 3306, default user `root`, SSL mode `Preferred`, `AllowPublicKeyRetrieval` on for `caching_sha2_password` without TLS):
+  - The whole script is **one multi-statement command** run in **autocommit**, like MySQL Workbench: a failing statement stops the script but the previous ones stay committed. `DELIMITER` is a mysql CLI command and is not supported (a `CREATE PROCEDURE … BEGIN … END` works as is). User variables (`SET @x = 1; SELECT @x`) are allowed (`AllowUserVariables`)
+  - `MySqlValueConverter`: binary values (BLOB, BINARY, `x'…'`, GEOMETRY, `UUID_TO_BIN`) → `0x…` hex, zero/partial DATETIME (`0000-00-00`, read through `AllowZeroDateTime`) → its text, a DECIMAL beyond `decimal` (up to 65 digits) → exact text. JSON columns come back as text, `TINYINT(1)` as bool (MySqlConnector default)
+  - `RecordsAffected` = MySqlConnector's `RecordsAffected` (INSERT/UPDATE/DELETE, rows matched for UPDATE; -1 → null). Cancellation is native (MySqlConnector sends `KILL QUERY`); a killed `SLEEP()` returns 1 instead of failing, so the engine rethrows the cancellation after reading
+- `OracleEngine` (`SqlThunderstorm.Infrastructure.Oracle`) implements `ISqlEngine` for `DatabaseEngine.Oracle` with managed ODP.NET (no Oracle client; default port 1521, default user `system`):
+  - The **database name** is a service name (EZConnect `host:port/SERVICE`, e.g. `FREEPDB1`) or `SERVICE/SCHEMA`: the schema becomes the session's current schema (`ALTER SESSION SET CURRENT_SCHEMA`; a plain name is folded to upper case, anything else quoted) for one-schema-per-tenant databases (`OracleTarget`)
+  - Oracle runs **one statement per command**: `OracleScriptSplitter` splits like SQL*Plus / SQL Developer: a SQL statement ends at `;` (removed) or a line holding only `/`; a PL/SQL block (`BEGIN`, `DECLARE`, `CREATE [OR REPLACE] PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE…`, `WITH FUNCTION`) keeps its semicolons and ends at a `/` line or the end of the script. Strings (`'…'`, `q'[…]'`), quoted identifiers and comments are ignored. Statements run in order on one connection in **autocommit** (ODP.NET default): the first failing one stops the script (`Statement N: …`), the previous ones stay committed
+  - Result sets: queries, and the implicit results of PL/SQL blocks (`DBMS_SQL.RETURN_RESULT`). Unquoted identifiers are upper case in Oracle: `SELECT Id FROM Products` returns the column `ID`; NUMBER comes back as `decimal`
+  - `OracleValueConverter`: RAW/BLOB → hex like Oracle (`01FF`, no prefix), BINARY_FLOAT/DOUBLE NaN/Infinity → text, VECTOR → JSON array, CLOB/LONG read whole. Read by the engine: TIMESTAMP WITH TIME ZONE → `DateTimeOffset`, INTERVAL YEAR TO MONTH → its text (`+01-02`), a NUMBER beyond `decimal` (`1/3`, 38 digits) → exact text (`OracleDecimal`)
+  - `RecordsAffected` = sum of the DML statements' rows (INSERT/UPDATE/DELETE/MERGE; queries, DDL and PL/SQL blocks report -1, ignored; none → null). Cancellation: `OracleCommand.Cancel()` on the token, ORA-01013 rethrown as `OperationCanceledException` (a running query stops at once; `DBMS_SESSION.SLEEP` only notices it when the sleep is over)
+  - **No connection pooling** (`Pooling=false`): ODP.NET does not reset a pooled session, so `ALTER SESSION` (current schema, NLS), package state and temporary data would leak from one run into the next, possibly on another database
+
+### Licenses page
+- `/Home/Licenses` shows `ThirdPartyLicenses` (`Services/ThirdPartyLicenses.cs`): `DirectPackages` = every NuGet `PackageReference` of the shipped projects (Web, Domain, Infrastructure.*) with its exact version and license, `ClientLibraries` = the browser libraries. **Adding, removing or upgrading a package means updating that list**: `ThirdPartyLicensesTests` compares it with the `.csproj` files and fails otherwise (build-only packages go to `BuildTooling`)
+
+### Adding a DBMS
+1. Add a value to `DatabaseEngine` (Domain), its label in `DatabaseEngineDisplay` (Web) and its 16×16 logo `wwwroot/img/engines/<engine lowercase>.svg` (shown in the execute modal next to each group and environment)
+2. Create `SqlThunderstorm.Infrastructure.<Engine>` (references Domain only) with an `ISqlEngine` implementation (`ExecuteAsync` and `ListDatabasesAsync`), plus its test project (add both to `SqlThunderstorm.sln`)
+3. Reference it from Web, register it in `Program.cs` (`builder.Services.AddSingleton<ISqlEngine, XxxEngine>()`) and add its `.csproj` COPY line to `SqlThunderstorm.Web/Dockerfile`
+4. Add its default port to the port field tooltip (`Views/Settings/Index.cshtml`)
+- The engine is chosen **per server** (`ServerConfiguration.Engine`, saved as a string in `sqlthunderstorm.config.json`, absent = `SqlServer`), edited with the ENGINE select of the Settings page. Nothing else changes: hub, history, results and exports are engine-agnostic
+
+### Client-Side File Management
+- SQL query files are stored **entirely in the browser** via localStorage (key `sqlthunderstorm.files`: `{ order: string[], files: Record<string, string> }`)
+- There is **no server-side file storage**: no file controller, no `SqlFiles/` directory, no persistence layer
+- `sqlthunderstorm.js` handles create, read, update, delete and reorder directly against localStorage
+- **Import** button → `importModal`: local `.sql`/`.zip`/`.7z` files or a URL, plus a checkbox to keep only the `*.sql` at the root of an archive. `ScriptImportController` (`POST /api/scriptimport/files` multipart, `/url` JSON) calls `SqlScriptImporter`, which extracts the archives (**SharpCompress** for both zip and 7z: fully managed, no native library on Alpine) and downloads **server-side** (no CORS), then returns `{ scripts: [{name, content}], skipped }`; the browser stores them (same name = replaced, open tab refreshed). Nothing is kept on the server
+  - An archive (zip or 7z, recognised by extension for local files, by signature for a download) gives its `.sql` entries sorted by path (`__MACOSX/` ignored; a 7z, often solid, is decompressed once in order, a zip entry by entry); a password-protected archive is refused; a script in a folder is named after it (`migrations/001.sql` → `migrations_001.sql`), invalid characters → `_`, duplicates get `-2`… Limits: 20 MB per file/download and in total (decompressed size checked while reading, not trusted from the header), 500 scripts
+  - URL: http/https only, 60 s timeout, 5 redirections; an HTML page is refused; link-local addresses (169.254.0.0/16, fe80::/10: cloud metadata) are refused after DNS resolution (`SqlScriptImporter.ConnectAsync`), private addresses are allowed (intranet)
+- **Resizable side panels** (scripts panel of Home `#files-panel`, sidebars of History `#history-panel` and Settings `#settings-panel`), one shared mechanism: the partial `Views/Shared/_PanelResizer.cshtml` (`PanelResizerViewModel`: `Name`, `Label`) rendered right after the panel `#<Name>-panel` draws the handle (`data-role="panel-resizer"`, `data-panel="<Name>"`); `initPanelResizers()` in `sqlthunderstorm.js` wires every handle (drag, arrow keys, Shift = bigger steps, double-click = CSS default). The width is the document CSS variable `--qs-panel-width-<Name>`, saved in localStorage `sqlthunderstorm.panelWidth.<Name>` and applied before the first paint by the `_Layout` head script (every `sqlthunderstorm.panelWidth.*` key, no list to maintain). Another resizable panel = an `id` `<name>-panel` on it, the CSS `flex: 0 0 clamp(200px, var(--qs-panel-width-<name>, <default>), 60vw); min-width: 0` in `sqlthunderstorm-theme.css`, and the partial after it
+- Editor content is **autosaved** (no Save button): 500 ms after the last change, and immediately on tab close, before an execution and on `pagehide`. New files get the first free name (`query.sql`, `query2.sql`…)
+
+### Editable Configuration (Settings page)
+- Hierarchy: **group** (one kind of database, e.g. Billing) → environment → server → database. Environment names are unique within a group, not globally
+- A legacy top-level `Environments` list (old file or `SqlThunderstorm:Environments` settings) is moved into a `Default` group on load
+- Execute opens `executeModal` (Home/Index.cshtml): pick one group (radio) then its environments (checkboxes); the hub's `ExecuteQuery(group, environments, query, source)` and `DatabaseResolver.Resolve(group, environments)` take the group
+- Environments/servers/databases are edited at `/Settings` (`SettingsController`): master-detail, the sidebar lists environments (GET filter `?q=`), the main pane edits and saves one environment at a time (`?env=`). Server-rendered; add/remove server/database post the form to dedicated actions, no JS
+- **Browse** (per server, next to `+ Database`): posts the whole form to `BrowseDatabases?server=N`, which lists the server's databases with the credentials **of the form** (`SettingsFormMapper.ToServer`: the typed password even before Save, else the stored one, none if "clear" is ticked; per-database credentials are not used) and re-renders it with the `browseDatabasesModal` (`SettingsViewModel.Browse`), rendered inside the environment form and opened on load by `initBrowseDatabases()` in `sqlthunderstorm.js`: one database per line (checkbox), a filter field (client-side, on `data-name`; Enter is blocked so it does not Save). Databases already listed on that server (trimmed, case-insensitive) are checked and disabled. "Add selected" posts to `AddDatabases?server=N`, which appends the ticked ones (`selected`) with the server credentials and drops the blank placeholder row of a new server (`ServerDatabaseSelection`); Close just dismisses the modal. A connection error or a 30 s timeout is shown in the modal (`DatabaseBrowser`, scoped service). Manual `+ Database` is unchanged
+- Oracle: Browse needs a **service**: the `ServiceName` field (`ServerForm.ServiceName`, not saved) appears next to Browse only while the ENGINE select is on Oracle (CSS `:has()`), prefilled with the service of the server's first database (`ServerDatabaseSelection.DefaultServiceName`); the schemas found are offered as `SERVICE/SCHEMA`
+- `ISqlThunderstormConfigurationStore.UpdateAsync` applies a change under a lock, so saving one environment never overwrites another
+- `ISqlThunderstormConfigurationStore` (`JsonSqlThunderstormConfigurationStore`, singleton) owns the configuration: JSON file `data/sqlthunderstorm.config.json` under the content root (override with `SqlThunderstorm:ConfigPath`), seeded on first start from the `SqlThunderstorm` config section, which is ignored afterwards
+- Passwords are stored encrypted with Data Protection (`enc:` prefix) and never sent to the browser (the form carries an encrypted token; empty field = unchanged)
+- Docker: `/app/data` and `/home/app/.aspnet/DataProtection-Keys` are named volumes in `docker-compose.yml` so the configuration survives redeploys (`docker compose down -v` deletes them)
+- Read configuration via `ISqlThunderstormConfigurationStore.Current`, never `IOptions<SqlThunderstormConfiguration>`
+- `[ManualModelStateValidation]` opts an MVC controller/action out of the global `ValidateModelStateAttribute` to redisplay a form with errors
+
+### Execution History
+- Every execution is stored server-side by `IExecutionHistoryStore` (`JsonExecutionHistoryStore`, singleton): one JSON file per Execute click in `data/history/` (override with `SqlThunderstorm:History:Path`), named `yyyyMMddHHmmssfff-xxxxxxxx.json` (UTC start time + random suffix)
+- One execution (`ExecutionRecord`) = one `BeginExecution` on the hub; each `ExecuteQuery` call appends an `ExecutedScript` (source file, query, status Completed/Stopped/Failed, all `QueryResult`s). `POST /api/queryexecution/execute` stores one execution with source `(api)`
+- Retention: `SqlThunderstorm:History:RetentionDays` in `appsettings.json` (default 7). `HistoryPurgeService` deletes expired files at startup and every 15 minutes; expired entries are also hidden from reads
+- The History sidebar shows the disk space used by all executions, the detail the size of one execution (`ExecutionSummary.SizeBytes`, file length)
+- Purge button next to the size → `purgeModal`: everything, or executions older than N days (1 to the retention), posted to `HistoryController.Purge` (`PurgeHistoryForm`, antiforgery) → `IExecutionHistoryStore.PurgeAsync`; the result is shown once via TempData
+- `/History` (`HistoryController`): master-detail like Settings (sidebar `?q=` filter on group/env/file/query text). Clicking an execution loads the `_Execution` partial by AJAX (`/History/Execution?id=`, `pushState`); the partial embeds the results as JSON (`data-role="history-results"`), rendered by the same JS engine as Home: GROUPED/DETAIL modes, file and result-set tabs, CSV/JSON/XLSX/COPY exports (`Views/Shared/_ResultsPanel.cshtml`, shared with Home)
+- "Open in editor" (whole execution, or one script) **replaces every script** of the editor (localStorage) with the execution's scripts, after `restoreConfirmModal` when the editor has scripts, then opens Home with them in tabs and the execute modal preset to the execution's group/environments (handoff through `sessionStorage` key `sqlthunderstorm.restore`)
+- Dates are rendered server-side in the browser's time zone: the `_Layout` head script writes the IANA zone (`Intl…timeZone`) to the `sqlthunderstorm.tz` cookie, read by `ClientTimeZone.From(Request)` (no cookie yet → UTC, labelled). The Docker image needs `tzdata` (Alpine) for IANA ids
+
+### Authentication (optional, off by default)
+- Plain ASP.NET Core **cookie** authentication (no Identity, no database), configured in `appsettings.json` section `SqlThunderstorm:Auth` (`AuthOptions`), overridable by environment variables: `Enabled` (default **false**), `Username`/`Password`/`Role` (main account, role `Admin` by default), `Users` (more accounts: `SqlThunderstorm__Auth__Users__0__Username`/`Password`/`Role`, role `User` by default), `SessionHours` (sliding, default 12). It is infrastructure, not editable configuration: never in `sqlthunderstorm.config.json`
+- `Enabled=false` → no authentication is registered, nothing changes (no login page: `/Account/Login` redirects to Home). `Enabled=true` with no account (user name + non-empty password) → the app refuses to start
+- `Enabled=true` → a **fallback authorization policy** (authenticated user) protects every endpoint: MVC pages, `/api/*`, the SignalR hub `/hubs/query`. Only `AccountController` and `HomeController.Error` are `[AllowAnonymous]`; static files are served before authorization (the login page needs the CSS). A new controller is protected automatically
+- **Two groups** (`AuthRole` enum, stored as a role claim in the cookie): `Admin` can do everything; `User` runs queries, uses History and the API, but has **no access to Settings**. `SettingsController` is `[Authorize(Policy = AuthPolicies.Settings)]`: role `Admin` when auth is on, always allowed when it is off (no authentication registered). Views decide whether to show a Settings link with `IAuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)` (header, Home's "no group" message), never by testing the role themselves. A signed-in user without the role gets `/Account/AccessDenied` (403). An unknown `Role` value fails at startup; no Admin account only logs a warning
+- To reserve another page to admins, put the same policy (or a new one in `AuthPolicies`) on its controller/action and hide its links the same way
+- Unauthenticated: pages redirect to `/Account/Login?ReturnUrl=…` (only local URLs are followed after login); `/api/*` and `/hubs/*` get **401** (403 for access denied), never a redirection
+- `LoginValidator` (singleton) checks the credentials: user name case-insensitive, password compared in constant time (SHA-256 + `FixedTimeEquals`). Passwords are plain text in configuration: pass them by environment variable / secret, never commit one. Failed logins are logged with the remote IP (no lockout)
+- Login form: `Models/Account/LoginForm` (antiforgery, `[ManualModelStateValidation]` to redisplay errors, the typed password is never sent back). Logout is a POST (antiforgery) from the header, which shows the user name; with auth on, the header navigation is hidden on the login page
+- Cookie `sqlthunderstorm.auth` (HttpOnly, SameSite=Lax, Secure when the request is HTTPS) protected by Data Protection: the persisted keys volume keeps users signed in across redeploys
+- Docker: `docker-compose.yml` maps `SQLTHUNDERSTORM_AUTH_ENABLED` (default `false`), `SQLTHUNDERSTORM_AUTH_USERNAME` (default `admin`) / `SQLTHUNDERSTORM_AUTH_PASSWORD` (Admin account, no default password), `SQLTHUNDERSTORM_AUTH_USER_USERNAME` (default `user`) / `SQLTHUNDERSTORM_AUTH_USER_PASSWORD` (User account, ignored while empty) and `SQLTHUNDERSTORM_AUTH_SESSION_HOURS` to `SqlThunderstorm__Auth__*`; set them in the shell or a `.env` file
+
+### Dependency Flow
+```
+Web → Domain ← Infrastructure
+```
+Infrastructure depends on Domain. Web is the composition root and depends on both.
+
+### Architecture Scope (deliberate choice)
+- The Domain/Infrastructure boundary exists **only for SQL execution** (`ISqlService` / `ISqlEngine`): it is the one expected variation point (another database engine = a new `Infrastructure.*` project implementing `ISqlEngine`, see "Adding a DBMS")
+- Everything else is **web application code and stays in `SqlThunderstorm.Web`**: file-based stores (`JsonSqlThunderstormConfigurationStore`, `JsonExecutionHistoryStore`), `DatabaseResolver`, `HistoryPurgeService`, history/settings models. This is intentional, not technical debt
+- Do **not** add an Application layer, move the JSON stores to an Infrastructure project, or move history/configuration models into Domain unless a real need appears (a second SQL engine, a second front-end, a public API)
+
+## Common Development Commands
+
+### Build
+```bash
+dotnet build SqlThunderstorm.sln
+```
+
+### Run Tests
+```bash
+# Run all tests
+dotnet test SqlThunderstorm.sln
+
+# Run specific test project
+dotnet test SqlThunderstorm.Infrastructure.SQLServer.Test/SqlThunderstorm.Infrastructure.SQLServer.Test.csproj
+```
+
+### Run Web Application
+```bash
+dotnet run --project SqlThunderstorm.Web/SqlThunderstorm.Web.csproj
+```
+
+### Docker Compose (development)
+```bash
+docker compose up -d
+```
+Starts the dev stack: the web app (`sql-thunderstorm-web`, built from the source by `docker-compose.override.yml` as the local image `sqlthunderstormweb`; `docker-compose.yml` alone runs the published `ghcr.io/francoisneveux/sql-thunderstorm:latest` without building) and 3 SQL Server instances (`sql-thunderstorm-sqlserver-test-1/2/3`, host ports 14330-14332). The entrypoint script `docker/sqlserver/init.sh` creates 9 `DbTest_*` databases (3 per server) and 3 `DbBilling_*` databases (1 per server), each with `dbo.Products` and `dbo.ServerInfo`. `appsettings.Development.json` seeds two groups over them: `Test` (DbTest_*) and `Billing` (DbBilling_*), each with `Dev` and `Dev2` environments.
+It also starts a ClickHouse instance (`sql-thunderstorm-clickhouse-dev`, host port 18123, user `sqlthunderstorm`, password `CLICKHOUSE_PASSWORD` or the SQL Server dev default): `docker/clickhouse/init.sql` creates `DbAnalytics_One/Two` (same `Products`/`ServerInfo` shape) on an empty volume, seeded as the `Analytics` group (`Dev` environment). And a PostgreSQL instance (`sql-thunderstorm-postgresql-dev`, host port 15432, user `sqlthunderstorm`, password `POSTGRES_PASSWORD` or the same default): `docker/postgresql/init.sql` creates `DbCatalog_One/Two` (same shape, lower-case identifiers), seeded as the `Catalog` group (`Dev` environment). And a MySQL 8.4 instance (`sql-thunderstorm-mysql-dev`, host port 13306, user `sqlthunderstorm`, password `MYSQL_PASSWORD` or the same default, also the root password): `docker/mysql/init.sql` creates `DbInventory_One/Two` (same shape), seeded as the `Inventory` group (`Dev` environment). And an Oracle Database 23ai Free instance (`sql-thunderstorm-oracle-dev`, image `gvenzl/oracle-free:23-slim-faststart`, host port 11521, service `FREEPDB1`, user `sqlthunderstorm` (granted DBA), password `ORACLE_PASSWORD` or the same default, also the SYS/SYSTEM password): `docker/oracle/init.sql` creates the schemas `DBORDERS_ONE/TWO` (same shape, upper-case identifiers), seeded as the `Orders` group (`Dev` environment, databases `FREEPDB1/DBORDERS_ONE` and `FREEPDB1/DBORDERS_TWO`). Oracle needs ~2 GB of RAM and several minutes on its first start (copy of the prebuilt database into the volume). The seed only applies to a new configuration file: on an existing one, add the server in Settings.
+
+### CI (GitHub Actions)
+`.github/workflows/ci.yml` runs on pushes to every branch and manual runs. There is **no `pull_request` trigger**: the push run of a branch already shows its checks on its PR, and a second run per push would be a duplicate (pull requests from forks are therefore not built):
+- `build`: restore + build of the solution in Release, without the databases, so a compilation error shows in a couple of minutes (in parallel with `test`)
+- `test`: a **matrix, one job per engine in parallel** (`Test (SQL Server)`, `ClickHouse`, `PostgreSQL`, `MySQL`, `Oracle`, plus `Web` for `SqlThunderstorm.Web.Test`, no database), `fail-fast: false` so a failing engine does not cancel the others. Each job starts only its own dev databases of `docker-compose.override.yml` (`matrix.services`, same ports and default passwords, so the integration tests need no variable), builds its test project (`matrix.project`) in Release, waits for the containers to be healthy (SQL Server: also for the last database of each server, its healthcheck passes before `init.sh` has created the databases), then runs `dotnet test` on that project (TRX results uploaded as the `test-results-<id>` artifact). Only the Oracle job frees disk space first (`free-disk`: removes the runner's unused preinstalled toolchains and cached Docker images; the Oracle image is several GB)
+- `version`: `mathieudutour/github-tag-action` computes the next version (dry run, see Versioning) and `docker/metadata-action` the image tags and OCI labels (both third-party actions pinned by commit SHA). On `main` it fails at once if that version is already on GHCR (a final version is never overwritten)
+- `docker-image` (after `version`, `build` and `test`): builds `SqlThunderstorm.Web/Dockerfile` and, once the tests passed, pushes it to **GHCR** `ghcr.io/francoisneveux/sql-thunderstorm` with the workflow's `GITHUB_TOKEN` (no secret):
+  - `main` → final version: `1.2.5`, `1.2`, `latest`
+  - any other branch (or a manual run from it) → prerelease named after the branch: `1.2.5-feature-login.<run number>`, `feature-login` (latest image of that branch). `metadata-action` replaces the characters a Docker tag cannot hold (`/`…) with `-`
+- `release-tag` (main only, after the image is pushed): creates the git tag `v<version>` on the commit with `github-tag-action` (`contents: write`), so the next run of `main` bumps from it
+- A new engine = a new entry of the `test` matrix (`name`, `id`, `project`, `services`)
+
+### Versioning
+- **The git tags `v<major>.<minor>.<patch>` are the source of truth**, created by the CI: do not delete them. No tag yet → bumped from `0.0.0`
+- **The bump comes from the branch name** (step `Part to bump` of the `version` job, then `force_bump`: commit messages are ignored): a `major/*` branch → **major** (`v1.2.4` → `2.0.0`, for a breaking change), a `feature/*` branch → **minor** (`v1.2.4` → `1.3.0`), any other branch (`fix/…`, `hotfix/…`, `chore/…`) → **patch** (→ `1.2.5`). On `main` the branch is the head of the PR merged by the pushed commit (found with `gh api repos/…/commits/<sha>/pulls`, works for merge, squash and rebase); a direct push to `main` → patch. The same rule names the prereleases of a branch (`1.3.0-feature-login.42`)
+- **Forcing the part** (exceptional: it republishes the commit already published by its push): run the CI manually (Actions → CI → Run workflow) with `bump` = `patch`, `minor` or `major`; `auto` (default) = from the branch name
+- The Docker image is built with the build argument `VERSION` (→ `-p:Version`); the header shows the informational version (`AppVersion.Current`: `v1.2.5` or `v1.2.5-feature-login.42`, without the `+sha` build metadata). `VersionPrefix` in `Directory.Build.props` is only the version of a local build (`dotnet run`)
+
+### Demo video
+`demo/` holds the scripted demo (Playwright `record.js` + Python `detect.py`/`sound.py`) that produces `demo/sql-thunderstorm-demo.mp4`/`.webm`; see `demo/README.md`. Update `record.js` when a user-visible feature is added. Dependencies (`node_modules/`, `pylib/`) and intermediate files (`out/`) are git-ignored.
+
+### Docker Build
+`.gitattributes` forces LF on `*.sh`: they run in Linux containers, and a CRLF checkout (Windows, `core.autocrlf`) makes the image fail with `exec /app/entrypoint.sh: no such file or directory`.
+```bash
+docker build -t sql-thunderstorm -f SqlThunderstorm.Web/Dockerfile .
+```
+
+## Configuration Notes
+
+- Target Framework: .NET 10.0
+- Nullable reference types enabled across all projects
+- Implicit usings enabled
+- Web project configured for Docker deployment on Linux
+- User secrets configured for Web project (ID: ceadd66f-8713-4e8d-91b3-6ca0d4e55cbc)
+- `appsettings.json` contains example hostnames (`*.example.com`) and credentials — replace them (consider User Secrets) before deploying
+
+## Testing
+
+- Test framework: xUnit 2.5.3
+- Tests located in `SqlThunderstorm.Infrastructure.SQLServer.Test/SqlServerServiceTests.cs`
+- 10 integration tests that require the 3 SQL Server containers from `docker compose up -d`, plus 1 unit test (unregistered engine)
+- Server addresses read from `TEST_SQLSERVER_HOST_1/2/3` and `TEST_SQLSERVER_PORT_1/2/3` env vars (defaults `localhost:14330-14332`)
+- `SqlThunderstorm.Infrastructure.ClickHouse.Test`: unit tests for `ClickHouseScriptSplitter` and `ClickHouseValueConverter`, plus `ClickHouseEngineTests` (integration, need `sql-thunderstorm-clickhouse-dev`; `TEST_CLICKHOUSE_HOST`/`TEST_CLICKHOUSE_PORT`, default `localhost:18123`)
+- `SqlThunderstorm.Infrastructure.PostgreSql.Test`: unit tests for `PostgreSqlValueConverter`, plus `PostgreSqlEngineTests` (integration, need `sql-thunderstorm-postgresql-dev`; `TEST_POSTGRESQL_HOST`/`TEST_POSTGRESQL_PORT`, default `localhost:15432`)
+- `SqlThunderstorm.Infrastructure.MySql.Test`: unit tests for `MySqlValueConverter`, plus `MySqlEngineTests` (integration, need `sql-thunderstorm-mysql-dev`; `TEST_MYSQL_HOST`/`TEST_MYSQL_PORT`, default `localhost:13306`)
+- `SqlThunderstorm.Infrastructure.Oracle.Test`: unit tests for `OracleScriptSplitter`, `OracleValueConverter` and `OracleTarget`, plus `OracleEngineTests` (integration, need `sql-thunderstorm-oracle-dev`; `TEST_ORACLE_HOST`/`TEST_ORACLE_PORT`, default `localhost:11521`)
+- Every engine test class also covers `ListDatabasesAsync` against its dev container (databases found, system ones excluded, wrong password reported as an error); `MySqlSystemSchemaTests` and `OracleTargetTests` cover the pure parts
+- `SqlThunderstorm.Web.Test`: unit tests (no database) for `ThirdPartyLicensesTests` (the Licenses page lists exactly the `PackageReference`s of the shipped projects with their versions), `ExceptionHandlingMiddleware` (400/500/redirect/aborted request), `SqlScriptImporterDownloadTests` (download failures → `ScriptImportException`), `ServerDatabaseSelection` (Browse marking/adding), `SettingsFormMapper.ToServer` (typed / stored / cleared password) and `SqlScriptImporter` archives (`SqlScriptImporterArchiveTests`: zip/7z fixtures of `Fixtures/` made with 7-Zip: content, root only, encrypted, truncated, detection by signature)
+
+## Implementation Status
+
+The application is fully implemented and operational:
+
+1. **Client-Side SQL File Management** (`SqlThunderstorm.Web/wwwroot/js/sqlthunderstorm.js`)
+   - Files stored in browser localStorage under `sqlthunderstorm.files`
+   - Create, edit, save, delete, reorder — no server round-trip; import of `.sql`/`.zip`/`.7z` (local or URL) extracted by `/api/scriptimport`
+   - Monaco Editor integration for SQL editing
+
+2. **Dependency Injection** (`SqlThunderstorm.Web/Program.cs`)
+   - `ISqlEngine` implementations registered as Singleton (one per DBMS), `ISqlService` as Scoped
+   - Configuration bound from `appsettings.json`
+
+3. **Configuration** (`SqlThunderstorm.Web/appsettings.json`)
+   - Multiple environments, server connection details, and database lists per environment
+   - **IMPORTANT**: Update server hostnames and credentials before deployment
+
+4. **API Controllers** - RESTful API organized by use case
+
+   **EnvironmentsController** (`/api/environments`):
+   - `GET /api/environments` - Get available environments and databases
+
+   **QueryExecutionController** (`/api/queryexecution`):
+   - `POST /api/queryexecution/execute` - Execute SQL query across selected databases
+
+5. **Client-Side Application**
+   - Monaco Editor with SQL syntax highlighting
+   - Environment and database selection
+   - Query execution with results displayed in tabular format
+   - **Bootstrap modals for all user interactions** (no JavaScript alerts)
+
+### Development Notes
+
+- SQL files are per-browser (localStorage): no `SqlFiles/` directory is created or expected
+- The dev SQL Server stack is started with `docker compose up -d`
+
+## Development Guidelines
+
+### C# Coding Standards
+
+**Explicit Types (no `var`)**
+
+**IMPORTANT**: Never use `var` except for anonymous types (`new { ... }`). Always write the explicit type.
+
+```csharp
+// ✅ GOOD - Explicit type
+List<ResultTable> tables = [];
+string message = "hello";
+int count = 42;
+
+// ✅ GOOD - var only for anonymous types
+var anonymous = new { Name = "test", Value = 42 };
+
+// ❌ BAD - var for known types
+var tables = [];
+var message = "hello";
+var count = 42;
+```
+
+**String Interpolation**
+
+**IMPORTANT**: Always use string interpolation (`$"..."`) instead of `string.Format`, string concatenation (`+`), or other formatting methods.
+
+```csharp
+// ✅ GOOD - String interpolation
+string message = $"{count} row affected";
+string path = $"{server.HostName}:{server.Port}";
+
+// ❌ BAD - string.Format
+string message = string.Format("{0} row affected", count);
+
+// ❌ BAD - string concatenation
+string message = count + " row affected";
+string path = server.HostName + ":" + server.Port;
+```
+
+**Required Init on Models**
+
+**IMPORTANT**: All properties on domain entities, request DTOs, and response DTOs must use `required init`. No exceptions.
+
+```csharp
+// ✅ GOOD - required init on all properties
+public class Server
+{
+    public required string HostName { get; init; }
+    public required int Port { get; init; }
+    public required string? DefaultUserName { get; init; }
+}
+
+// ❌ BAD - missing required
+public class Server
+{
+    public required string HostName { get; init; }
+    public int Port { get; init; }
+    public string? DefaultUserName { get; init; }
+}
+```
+
+**Note**: Configuration classes bound from `appsettings.json` use `set` (not `init`) and are exempt from this rule.
+
+**Immutable Collections (IReadOnlyList)**
+
+**IMPORTANT**: All collection properties on domain entities, request DTOs, and response DTOs must use `IReadOnlyList<T>`. Never use `List<T>` or arrays (`T[]`) on model properties.
+
+```csharp
+// ✅ GOOD - IReadOnlyList on model properties
+public class ResultTable
+{
+    public required IReadOnlyList<string> Columns { get; init; }
+    public required IReadOnlyList<Dictionary<string, object?>> Rows { get; init; }
+}
+
+// ❌ BAD - List or array on model properties
+public class ResultTable
+{
+    public required string[] Columns { get; init; }
+    public required List<Dictionary<string, object?>> Rows { get; init; }
+}
+```
+
+**Note**: `List<T>` is acceptable for local variables and implementation details inside services/controllers. Only model properties must use `IReadOnlyList<T>`.
+
+**Primary Constructors (C# 12+)**
+
+**IMPORTANT**: Always use primary constructors throughout the entire codebase when possible for cleaner, more concise code.
+
+Apply to:
+- ✅ Controllers (MVC and API)
+- ✅ Services (Infrastructure layer)
+- ✅ Any class with dependency injection
+- ✅ Classes with constructor parameters
+
+**Controllers Example:**
+```csharp
+// ✅ GOOD - Primary constructor
+public class QueryExecutionController(
+    ILogger<QueryExecutionController> logger,
+    ISqlService sqlService,
+    IOptions<SqlThunderstormConfiguration> configuration) : ControllerBase
+{
+    private readonly ILogger<QueryExecutionController> _logger = logger;
+    private readonly ISqlService _sqlService = sqlService;
+    private readonly SqlThunderstormConfiguration _configuration = configuration.Value;
+
+    // Methods...
+}
+```
+
+**Traditional Constructor (Avoid):**
+```csharp
+// ❌ BAD - Traditional constructor
+public class QueryExecutionController : ControllerBase
+{
+    private readonly ILogger<QueryExecutionController> _logger;
+    private readonly ISqlService _sqlService;
+
+    public QueryExecutionController(ILogger<QueryExecutionController> logger, ISqlService sqlService)
+    {
+        _logger = logger;
+        _sqlService = sqlService;
+    }
+}
+```
+
+Benefits:
+- Less boilerplate code (no need for explicit constructor body)
+- Parameters are visible in the class signature
+- Encourages immutability with readonly fields
+- Modern C# 12 feature
+- More testable and maintainable code
+
+**Single Return Statement**
+
+**IMPORTANT**: Methods must have a single return statement at the end. No early returns, no `return` in `if/else` branches.
+
+```csharp
+// ✅ GOOD - Single return
+int Clamp(int value, int min, int max)
+{
+    int result;
+
+    if (value < min)
+    {
+        result = min;
+    }
+    else if (value > max)
+    {
+        result = max;
+    }
+    else
+    {
+        result = value;
+    }
+
+    return result;
+}
+
+// ❌ BAD - Multiple returns
+int Clamp(int value, int min, int max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+```
+
+### Controller Organization
+
+Controllers are organized by use case following RESTful principles:
+- **One controller per domain concept** (Environments, QueryExecution)
+- **Consistent HTTP verbs**: GET (read), POST (create), PUT (update), DELETE (delete)
+- **API controllers** use `[ApiController]` and `[Route("api/[controller]")]` attributes
+- **MVC controllers** (HomeController) only serve views, no business logic
+- **Always use primary constructors** for dependency injection
+- **No `try`/`catch` in controllers**: exceptions go to `ExceptionHandlingMiddleware` (see Exception Handling below)
+
+### Exception Handling
+
+`Middleware/ExceptionHandlingMiddleware.cs` (registered by `app.UseMiddleware<ExceptionHandlingMiddleware>()` first in the pipeline) is the **only** place where request exceptions become responses:
+- `ScriptImportException` → **400** ProblemDetails (`application/problem+json`, `title`, `detail` = its message, `traceId`), logged as a warning. The browser shows `detail` (`importErrorMessage` in `sqlthunderstorm.js`)
+- `OperationCanceledException` of an aborted request (client gone) → nothing written, logged at debug level
+- anything else → **500**, logged as an error: ProblemDetails for `/api`, `/hubs` and `[ApiController]` endpoints (generic `detail` with the trace id, **never** the exception message, which may hold connection strings), a redirection to `/Home/Error` for MVC pages
+- an exception thrown once the response has started is rethrown (nothing can be answered)
+
+Rules:
+- ❌ **Never write `try`/`catch` in a controller**: let the exception reach the middleware
+- ✅ An error the **user** must see is a dedicated exception thrown by the service (e.g. `SqlScriptImporter` turns network failures, refused addresses and download timeouts into `ScriptImportException`); map a new kind of user error in the middleware
+- ✅ An expected outcome that is not an error stays a **result**, computed by a service that may catch (e.g. `DatabaseBrowser` turns the 30 s Browse timeout into a `DatabaseListResult` failure shown in the modal)
+- The SignalR hub (`QueryExecutionHub`) is not a controller and is not covered by the HTTP middleware: it keeps catching per script to report the failure to the client and in the history
+
+### Model Organization
+
+**IMPORTANT**: Models are organized by controller/feature area in separate subdirectories with one class per file.
+
+**Structure:**
+```
+Models/
+├── Account/             # Login form (AccountController)
+├── Configuration/        # Configuration classes (appsettings.json binding)
+├── QueryExecution/      # Request models for QueryExecutionController
+│   └── ExecuteQueryRequest.cs
+└── ErrorViewModel.cs    # MVC view models
+```
+
+**Rules:**
+- ✅ **One class per file** - Each request DTO gets its own file
+- ✅ **Organize by controller** - Create a subdirectory named after the controller (without "Controller" suffix)
+- ✅ **Namespace matches folder** - `Models/QueryExecution/` → `namespace SqlThunderstorm.Web.Models.QueryExecution`
+- ✅ **Use `required init` for DTOs** - Request DTOs use `required init` for immutability (see Property Declaration Standard below)
+- ❌ **Never group models** - Don't put multiple classes in one file
+- ❌ **Never inline in controllers** - Always create separate model files
+
+**Property Declaration Standard:**
+
+**Request DTOs - Use `required init`:**
+```csharp
+// ✅ GOOD - required init (immutable DTOs)
+public class ExecuteQueryRequest
+{
+    public required string Environment { get; init; }
+    public required string[] Databases { get; init; }
+    public required string Query { get; init; }
+}
+
+// ❌ BAD - set accessor on request DTOs
+public class ExecuteQueryRequest
+{
+    public required string Environment { get; set; }
+    public required string[] Databases { get; set; }
+    public required string Query { get; set; }
+}
+```
+
+**Options/Configuration Classes - Use `set`:**
+```csharp
+// ✅ GOOD - set accessor for configuration binding
+public class SqlThunderstormConfiguration
+{
+    public EnvironmentConfiguration[] Environments { get; set; } = Array.Empty<EnvironmentConfiguration>();
+}
+```
+
+**IMPORTANT Exception:** Only classes used with ASP.NET Core **Options Pattern** (`IOptions<T>`) or **configuration binding** (`IConfiguration.GetSection()`) **MUST use `set`** because the configuration framework uses reflection to populate properties from JSON/configuration files.
+
+**Summary:**
+- ✅ **Request DTOs** (API input) → `required init` (immutable)
+- ✅ **Domain Entities** → `required init` (immutable)
+- ✅ **View Models** (MVC) → `init` (immutable, MVC model binding supports it)
+- ⚠️ **Options Classes** (`IOptions<T>`) → `set` (mutable, required for configuration framework)
+- ⚠️ **Configuration Classes** (bound from appsettings.json) → `set` (mutable, required for configuration framework)
+
+Benefits of `required init` for DTOs:
+- **Immutability** - Objects cannot be modified after creation
+- **Required initialization** - Compiler enforces all properties are set
+- **Thread-safe** - No risk of concurrent modifications
+- **Intent clarity** - Signals this is a data transfer object
+
+### Model Validation
+
+**IMPORTANT**: All request DTOs must have validation attributes using `System.ComponentModel.DataAnnotations`.
+
+**Validation Attributes to Use:**
+```csharp
+using System.ComponentModel.DataAnnotations;
+
+public class ExecuteQueryRequest
+{
+    [Required(ErrorMessage = "Environment is required")]
+    [StringLength(100, MinimumLength = 1, ErrorMessage = "Environment name must be between 1 and 100 characters")]
+    public required string Environment { get; init; }
+
+    [Required(ErrorMessage = "At least one database must be selected")]
+    [MinLength(1, ErrorMessage = "At least one database must be selected")]
+    public required string[] Databases { get; init; }
+
+    [Required(ErrorMessage = "Query is required")]
+    [StringLength(100000, MinimumLength = 1, ErrorMessage = "Query must be between 1 and 100000 characters")]
+    public required string Query { get; init; }
+}
+```
+
+**Common Validation Attributes:**
+- `[Required]` - Property must have a value
+- `[StringLength(max, MinimumLength = min)]` - String length constraints
+- `[MinLength(n)]` - Minimum length for collections/arrays
+- `[MaxLength(n)]` - Maximum length for collections/arrays
+- `[RegularExpression(pattern)]` - Pattern matching for strings
+- `[Range(min, max)]` - Numeric range validation
+- `[EmailAddress]` - Email format validation
+- `[Url]` - URL format validation
+
+**Global Validation Filter:**
+
+This project uses a **centralized validation approach** via a global Action Filter. Validation is handled automatically by the `ValidateModelStateAttribute` filter registered in `Program.cs`.
+
+**Implementation:**
+```csharp
+// SqlThunderstorm.Web/Filters/ValidateModelStateAttribute.cs
+public class ValidateModelStateAttribute : ActionFilterAttribute
+{
+    public override void OnActionExecuting(ActionExecutingContext context)
+    {
+        if (!context.ModelState.IsValid)
+        {
+            context.Result = new BadRequestObjectResult(context.ModelState);
+        }
+    }
+}
+
+// Program.cs
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add<ValidateModelStateAttribute>();
+});
+```
+
+**Controller Pattern (Simplified):**
+
+Controllers **DO NOT need** to manually check `ModelState.IsValid` - the global filter handles it:
+
+```csharp
+[HttpPost("execute")]
+public async Task<IActionResult> ExecuteQuery([FromBody] ExecuteQueryRequest request)
+{
+    // No need for: if (!ModelState.IsValid) { return BadRequest(ModelState); }
+    // The global filter validates automatically before this method executes
+    // No try/catch either: ExceptionHandlingMiddleware turns exceptions into responses (see Exception Handling)
+
+    // ...
+    return Ok(response);
+}
+```
+
+**How It Works:**
+1. Request arrives with DTO data
+2. ASP.NET Core model binding populates the DTO
+3. DataAnnotations validation attributes are evaluated
+4. **ValidateModelStateAttribute filter executes** before the controller method
+5. If validation fails → automatic `BadRequest(ModelState)` response
+6. If validation passes → controller method executes normally
+
+**For Future MVC Controllers with Forms:**
+
+The same filter works for MVC controllers. For form submissions that need to redisplay the view with errors:
+
+```csharp
+// Override the filter behavior per-action if needed
+[HttpPost]
+[IgnoreAntiforgeryToken] // Example of disabling a filter
+public IActionResult CreateUser(CreateUserViewModel model)
+{
+    // For MVC forms, you may want to manually handle invalid state
+    if (!ModelState.IsValid)
+    {
+        return View(model); // Return view with validation errors
+    }
+
+    // Process...
+    return RedirectToAction("Index");
+}
+```
+
+**Validation Rules:**
+- ✅ **Always add validation attributes** to request DTO properties
+- ✅ **Rely on the global filter** for automatic validation (do NOT add manual checks)
+- ✅ **Return `BadRequest(ModelState)`** is handled automatically by the filter
+- ✅ **Use descriptive error messages** in validation attributes
+- ❌ **Never add redundant `if (!ModelState.IsValid)` checks** in controllers (filter handles it)
+- ❌ **Never trust client input** - always validate on the server side
+
+**Security Note:** Validation protects against malicious input and helps prevent:
+- SQL injection (via length limits)
+- Denial of service (via size constraints)
+
+## UI/UX Guidelines
+
+**IMPORTANT**: Server-side rendering first. All display/rendering logic must be done in Razor views (`.cshtml`) as much as possible. Keep JavaScript processing to a strict minimum — JS should only handle what is inherently client-side (localStorage, Monaco editor) and the minimal wiring needed to call APIs and inject server-rendered HTML. Rules:
+
+- ✅ **Render all static UI in `.cshtml`** - environments, servers, databases, result tables, etc. are rendered by Razor views/partials (e.g. `_Results.cshtml`), never built with JS DOM manipulation
+- ✅ **Return HTML partials from controllers** - dynamic data (e.g. query results) is rendered server-side in a partial view and injected via a single `innerHTML` assignment
+- ✅ **Use pure CSS for UI state** - show/hide driven by checkbox state uses CSS `:has()` (e.g. `.env-panel:has(.env-checkbox:not(:checked)) .env-databases { display: none; }`), not JS event handlers
+- ✅ **Compute selection data server-side** - if a UI element cannot be deselected (e.g. databases), do not send it from the client; the server expands it (all databases of selected environments)
+- ❌ **Never build HTML strings or DOM nodes in JS** (`innerHTML +=`, `document.createElement`, template literals with markup) for display purposes
+- ❌ **Never duplicate display logic in JS** when a view/partial already renders it
+
+**IMPORTANT**: No inline CSS in `.cshtml`: no `style="…"` attribute, no `<style>` block. Every style goes in `wwwroot/css/sqlthunderstorm-theme.css` as a class; a state toggled by JS is a class (e.g. `.is-stopping` on the Execute button shows the stop icon), never `element.style.display`.
+
+**IMPORTANT**: JavaScript must NEVER select elements by CSS class. Always use `id` or `data-*` attributes for JS-to-DOM binding:
+
+- ✅ **Use IDs**: `document.getElementById('myButton')`
+- ✅ **Use data attributes**: `document.querySelector('[data-role="file-link"]')`, `document.querySelectorAll('[data-role="env-checkbox"]:checked')`
+- ✅ **Use data attributes for tab switching**: `[data-tab]`, `[data-tab-content]`, `[data-result-mode]`
+- ❌ **Never use class selectors in JS**: `document.querySelector('.qs-file-link')`, `document.querySelectorAll('.env-checkbox:checked')`
+
+This keeps CSS (styling) and JS (behavior) concerns fully decoupled. Classes are for styling only.
+
+**IMPORTANT**: This application uses Bootstrap modals for all user interactions. Never use JavaScript `alert()`, `confirm()`, or `prompt()` functions. Instead:
+
+- **Errors**: Use `showError(message)` - displays a modal with red header
+- **Success messages**: Use `showSuccess(message)` - displays a modal with green header
+- **Information**: Use `showInfo(message)` - displays a modal with blue header
+- **User input**: Create a dedicated modal in `Index.cshtml` with form fields
+
+Modals available:
+- `createFileModal`, `deleteConfirmModal`, `clearAllConfirmModal` (Clear all button at the bottom of the scripts panel), `importModal`, `executeModal` - in `Views/Home/Index.cshtml`
+- `restoreConfirmModal` - in `Views/History/Index.cshtml`
+- `deleteGroupModal`, `deleteEnvironmentModal`, `browseDatabasesModal` (Browse result, server-rendered, opened on load) - in `Views/Settings/Index.cshtml`
+- `errorModal`, `successModal`, `infoModal` - in `Views/Shared/_MessageModals.cshtml`, rendered by `_Layout` on every page
+
+Helper functions in `sqlthunderstorm.js`:
+```javascript
+showError(message)    // Red modal for errors
+showSuccess(message)  // Green modal for success
+showInfo(message)     // Blue modal for info
+```
