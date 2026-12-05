@@ -1,0 +1,11 @@
+{
+  "title": "Erreur",
+  "heading": "Erreur.",
+  "subheading": "Une erreur s'est produite pendant le traitement de votre requête.",
+  "requestId": "ID de requête :",
+  "devModeTitle": "Mode développement",
+  "devModeSwap": "Passer à l'environnement Development affiche des informations plus détaillées sur l'erreur.",
+  "devModeWarning": "L'environnement Development ne doit pas être activé pour une application déployée.",
+  "devModeRisk": "Il peut afficher aux utilisateurs des informations sensibles provenant des exceptions.",
+  "devModeHowTo": "Pour déboguer en local, activez l'environnement Development en donnant à la variable d'environnement ASPNETCORE_ENVIRONMENT la valeur Development, puis redémarrez l'application."
+}

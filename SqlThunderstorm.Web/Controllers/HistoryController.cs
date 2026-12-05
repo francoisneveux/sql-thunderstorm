@@ -1,5 +1,6 @@
-using Humanizer;
+using I18Next.Net;
 using Microsoft.AspNetCore.Mvc;
+using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Models.History;
 using SqlThunderstorm.Web.Services;
 
@@ -12,12 +13,14 @@ namespace SqlThunderstorm.Web.Controllers
     /// </summary>
     public class HistoryController(
         IExecutionHistoryStore historyStore,
-        TimeProvider timeProvider) : Controller
+        TimeProvider timeProvider,
+        II18Next i18n) : Controller
     {
         public const string MessageTempDataKey = "HistoryMessage";
 
         private readonly IExecutionHistoryStore _historyStore = historyStore;
         private readonly TimeProvider _timeProvider = timeProvider;
+        private readonly II18Next _i18n = i18n;
 
         [HttpGet]
         public IActionResult Index(string? id, string? q)
@@ -66,10 +69,23 @@ namespace SqlThunderstorm.Web.Controllers
         {
             // Days (1..retention) is validated by PurgeHistoryForm; the global filter rejects an invalid form
             PurgeResult purged = await _historyStore.PurgeAsync(form.All ? null : TimeSpan.FromDays(form.Days!.Value), cancellationToken);
-            string scope = form.All ? "" : $" older than {"day".ToQuantity(form.Days!.Value)}";
-            TempData[MessageTempDataKey] = purged.Count == 0
-                ? $"No execution{scope} to purge."
-                : $"{"execution".ToQuantity(purged.Count)}{scope} purged, {HistoryDisplay.FormatSize(purged.SizeBytes)} freed.";
+            Translations.HistoryNamespace text = _i18n.History();
+            string executions = await text.ExecutionCountAsync(purged.Count);
+            string size = HistoryDisplay.FormatSize(purged.SizeBytes);
+            string message;
+            if (form.All)
+            {
+                message = purged.Count == 0 ? await text.PurgedNoneAsync() : await text.PurgedAsync(executions: executions, size: size);
+            }
+            else
+            {
+                string days = await text.DayCountAsync(form.Days!.Value);
+                message = purged.Count == 0
+                    ? await text.PurgedNoneOlderAsync(days: days)
+                    : await text.PurgedOlderAsync(executions: executions, days: days, size: size);
+            }
+
+            TempData[MessageTempDataKey] = message;
 
             return RedirectToAction(nameof(Index));
         }

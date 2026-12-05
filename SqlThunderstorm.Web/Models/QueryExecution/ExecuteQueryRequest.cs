@@ -1,19 +1,20 @@
 using System.ComponentModel.DataAnnotations;
+using SqlThunderstorm.Web.Localization;
 
 namespace SqlThunderstorm.Web.Models.QueryExecution
 {
     public class ExecuteQueryRequest
     {
-        [Required(ErrorMessage = "A group must be selected")]
-        [StringLength(100, MinimumLength = 1, ErrorMessage = "Group name must be between 1 and 100 characters")]
+        [Required(ErrorMessage = Translations.Keys.Home.Validation.GroupSelected)]
+        [StringLength(100, MinimumLength = 1, ErrorMessage = Translations.Keys.Home.Validation.GroupNameRange)]
         public required string Group { get; init; }
 
-        [Required(ErrorMessage = "At least one environment must be selected")]
-        [MinLength(1, ErrorMessage = "At least one environment must be selected")]
+        [Required(ErrorMessage = Translations.Keys.Home.Validation.EnvironmentSelected)]
+        [MinLength(1, ErrorMessage = Translations.Keys.Home.Validation.EnvironmentSelected)]
         public required IReadOnlyList<string> Environments { get; init; }
 
-        [Required(ErrorMessage = "Query is required")]
-        [StringLength(100000, MinimumLength = 1, ErrorMessage = "Query must be between 1 and 100000 characters")]
+        [Required(ErrorMessage = Translations.Keys.Home.Validation.QueryRequired)]
+        [StringLength(100000, MinimumLength = 1, ErrorMessage = Translations.Keys.Home.Validation.QueryLength)]
         public required string Query { get; init; }
     }
 }

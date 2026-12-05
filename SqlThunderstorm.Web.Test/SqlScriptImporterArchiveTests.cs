@@ -85,7 +85,7 @@ namespace SqlThunderstorm.Web.Test
         public async Task FromUrl_ArchiveWithoutExtension_IsDetectedBySignature(string fixture)
         {
             byte[] bytes = await File.ReadAllBytesAsync(FixturePath(fixture));
-            SqlScriptImporter importer = new(new StubHttpClientFactory(bytes));
+            SqlScriptImporter importer = new(new StubHttpClientFactory(bytes), TestTranslations.English);
 
             ScriptImportResult result = await importer.FromUrlAsync("https://example.test/download?id=42", rootOnly: false, CancellationToken.None);
 
@@ -100,7 +100,7 @@ namespace SqlThunderstorm.Web.Test
 
         private static async Task<ScriptImportResult> ImportBytesAsync(string fileName, byte[] bytes, bool rootOnly)
         {
-            SqlScriptImporter importer = new(new StubHttpClientFactory([]));
+            SqlScriptImporter importer = new(new StubHttpClientFactory([]), TestTranslations.English);
             using MemoryStream stream = new(bytes);
             FormFile file = new(stream, 0, bytes.Length, "files", fileName);
             return await importer.FromFilesAsync([file], rootOnly, CancellationToken.None);

@@ -1,21 +1,22 @@
 @model SqlThunderstorm.Web.Models.Home.LicensesViewModel
 
 @{
-    ViewData["Title"] = "Third-Party Licenses";
+    Translations.LicensesNamespace licenses = i18n.Licenses();
+    ViewData["Title"] = await licenses.TitleAsync();
 }
 
 <div class="qs-scroll-page">
 <div class="qs-license-page">
-    <h1>Third-Party Licenses</h1>
+    <h1>@await licenses.TitleAsync()</h1>
 
     <section class="qs-license-section">
-        <h2>Libraries</h2>
+        <h2>@await licenses.LibrariesAsync()</h2>
         <table class="qs-license-table">
             <thead>
                 <tr>
-                    <th>Library</th>
-                    <th>Version</th>
-                    <th>License</th>
+                    <th>@await licenses.LibraryAsync()</th>
+                    <th>@await licenses.VersionAsync()</th>
+                    <th>@await licenses.LicenseAsync()</th>
                 </tr>
             </thead>
             <tbody>
@@ -32,7 +33,7 @@
     </section>
 
     <section class="qs-license-section">
-        <h2>License texts</h2>
+        <h2>@await licenses.LicenseTextsAsync()</h2>
         <ul class="qs-license-links">
             <li><a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener">MIT License</a></li>
             <li><a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License, Version 2.0</a></li>

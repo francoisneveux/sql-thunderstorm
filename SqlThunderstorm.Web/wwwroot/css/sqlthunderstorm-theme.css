@@ -377,6 +377,19 @@ html[data-theme-pref="dark"] [data-theme-btn="dark"],
 html[data-theme-pref="light"] [data-theme-btn="light"] { background: var(--accent-soft); color: var(--accent); }
 .qs-theme-btn:hover { color: var(--text-primary); }
 
+/* Language menu of the header (_Layout): flag of the current language, dropdown of the others */
+.qs-lang-btn {
+    display: flex; align-items: center; gap: 6px; padding: 5px 8px; height: 100%;
+    background: transparent; border: 1px solid var(--border-bright); color: var(--text-dim); cursor: pointer;
+}
+.qs-lang-btn:hover, .qs-lang-btn[aria-expanded="true"] { color: var(--text-primary); }
+.qs-lang-caret { font-size: 10px; }
+.qs-flag { width: 21px; height: 14px; display: block; box-shadow: 0 0 0 1px var(--border-bright); }
+.qs-lang-menu { background: var(--panel); border: 1px solid var(--border-bright); min-width: 0; padding: 4px 0; }
+.qs-lang-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.qs-lang-item:hover, .qs-lang-item:focus { background: var(--accent-soft); color: var(--text-primary); }
+.qs-lang-item.active, .qs-lang-item:active { background: var(--accent-soft); color: var(--accent); }
+
 .qs-execute-btn {
     display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 18px;
     background: var(--accent); border: 1px solid var(--accent); color: var(--execute-text);

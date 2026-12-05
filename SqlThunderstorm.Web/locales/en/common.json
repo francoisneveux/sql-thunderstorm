@@ -1,0 +1,36 @@
+{
+  "cancel": "Cancel",
+  "close": "Close",
+  "delete": "Delete",
+  "save": "Save",
+  "create": "Create",
+  "replace": "Replace",
+  "filter": "Filter",
+  "noMatch": "No match.",
+  "cannotBeUndone": "This cannot be undone.",
+  "envCount": "{{count}} env",
+  "dbCount": "{{count}} db",
+  "layout": {
+    "appName": "SQL Thunderstorm",
+    "home": "Home",
+    "history": "History",
+    "settings": "Settings",
+    "licenses": "Licenses",
+    "signOut": "Sign out",
+    "roleAdmin": "admin",
+    "roleUser": "user",
+    "themeSystem": "System",
+    "themeDark": "Dark",
+    "themeLight": "Light",
+    "language": "Language"
+  },
+  "messages": {
+    "error": "Error",
+    "success": "Success",
+    "information": "Information"
+  },
+  "panel": {
+    "resize": "Resize the {{panel}}",
+    "resizeHint": "Drag to resize, double-click to reset"
+  }
+}

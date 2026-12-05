@@ -1,19 +1,19 @@
 @{
-    ViewData["Title"] = "Access denied";
+    Translations.AccountNamespace account = i18n.Account();
+    ViewData["Title"] = await account.AccessDeniedTitleAsync();
 }
 
 <div class="qs-scroll-page">
     <div class="qs-login-page">
         <div class="qs-login-card" id="accessDenied">
             <div class="qs-login-head">
-                <span class="qs-panel-label">ACCESS DENIED</span>
+                <span class="qs-panel-label">@await account.AccessDeniedHeadingAsync()</span>
             </div>
             <p class="qs-access-denied-text">
                 <i class="bi bi-shield-lock"></i>
-                Your account (<span class="qs-mono">@User.Identity?.Name</span>) is not allowed to open this page.
-                Ask an administrator if you need it.
+                @await account.AccessDeniedTextAsync(user: User.Identity?.Name ?? "")
             </p>
-            <a class="btn btn-primary w-100" asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i> Back to Home</a>
+            <a class="btn btn-primary w-100" asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i> @await account.BackHomeAsync()</a>
         </div>
     </div>
 </div>

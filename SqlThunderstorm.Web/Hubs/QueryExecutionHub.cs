@@ -1,8 +1,10 @@
-﻿using Humanizer;
+﻿using I18Next.Net;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.SignalR;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Domain.EventArgs;
 using SqlThunderstorm.Domain.Services;
+using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Models.History;
 using SqlThunderstorm.Web.Models.QueryExecution;
@@ -17,8 +19,16 @@ namespace SqlThunderstorm.Web.Hubs
         ISqlService sqlService,
         DatabaseResolver resolver,
         IExecutionHistoryStore historyStore,
-        TimeProvider timeProvider) : Hub
+        TimeProvider timeProvider,
+        II18Next i18n) : Hub
     {
+        /// <summary>
+        /// Language of the connection (<c>?culture=</c> of the hub URL, read by the request localization middleware):
+        /// passed explicitly, results are mapped on other threads.
+        /// </summary>
+        private string Language => Context.GetHttpContext()?.Features.Get<IRequestCultureFeature>()?.RequestCulture.UICulture.TwoLetterISOLanguageName
+            ?? AppLanguages.Default;
+
         private sealed class ExecutionState(string runId, DateTimeOffset startedAt)
         {
             public CancellationTokenSource Cancellation { get; } = new();
@@ -50,11 +60,12 @@ namespace SqlThunderstorm.Web.Hubs
             (List<EnvironmentConfiguration> Environments, List<(Database Database, string Environment)> Databases)? resolved = resolver.Resolve(group, environments);
             if (resolved is null)
             {
-                await Clients.Caller.SendAsync("ExecutionError", "No databases available for the selected group and environments");
+                await Clients.Caller.SendAsync("ExecutionError", await i18n.Home().Execution.NoDatabasesAsync(language: Language));
                 return;
             }
 
             List<(Database Database, string Environment)> databases = resolved.Value.Databases;
+            string language = Language;
 
             Channel<QueryResult> channel = Channel.CreateUnbounded<QueryResult>();
             ConcurrentQueue<QueryResult> received = new();
@@ -75,7 +86,7 @@ namespace SqlThunderstorm.Web.Hubs
                         Server = dr.Database.Server.HostName,
                         Message = dr.ErrorMessage
                             ?? (dr.RecordsAffected.HasValue
-                                ? $"{"row".ToQuantity(dr.RecordsAffected.Value)} affected"
+                                ? i18n.Results().RowsAffected(dr.RecordsAffected.Value, language: language)
                                 : null),
                         IsError = dr.ErrorMessage is not null,
                         Tables = dr.Tables,

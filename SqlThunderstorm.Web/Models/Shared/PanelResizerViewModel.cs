@@ -11,7 +11,7 @@ namespace SqlThunderstorm.Web.Models.Shared
         /// <summary>Short name of the panel (<c>files</c>, <c>history</c>…): its id is <c>{Name}-panel</c>.</summary>
         public required string Name { get; init; }
 
-        /// <summary>What is resized, for the accessible name ("Resize the {Label}").</summary>
+        /// <summary>What is resized, already translated, for the accessible name ("Resize the {Label}").</summary>
         public required string Label { get; init; }
     }
 }

@@ -1,10 +1,12 @@
 using System.Security.Claims;
+using I18Next.Net;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using SqlThunderstorm.Web.Filters;
+using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Models.Account;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Services;
@@ -19,11 +21,13 @@ namespace SqlThunderstorm.Web.Controllers
     public class AccountController(
         ILogger<AccountController> logger,
         IOptions<AuthOptions> authOptions,
-        LoginValidator loginValidator) : Controller
+        LoginValidator loginValidator,
+        II18Next i18n) : Controller
     {
         private readonly ILogger<AccountController> _logger = logger;
         private readonly AuthOptions _authOptions = authOptions.Value;
         private readonly LoginValidator _loginValidator = loginValidator;
+        private readonly II18Next _i18n = i18n;
 
         [HttpGet]
         public IActionResult Login(string? returnUrl)
@@ -54,7 +58,7 @@ namespace SqlThunderstorm.Web.Controllers
                 if (ModelState.IsValid)
                 {
                     _logger.LogWarning("Failed login for {Username} from {RemoteIp}", form.Username, HttpContext.Connection.RemoteIpAddress);
-                    ModelState.AddModelError(string.Empty, "Invalid user name or password.");
+                    ModelState.AddModelError(string.Empty, await _i18n.Account().InvalidCredentialsAsync());
                 }
 
                 // Never send the typed password back to the browser

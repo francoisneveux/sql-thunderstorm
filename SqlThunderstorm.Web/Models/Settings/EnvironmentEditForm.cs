@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using SqlThunderstorm.Web.Localization;
 
 namespace SqlThunderstorm.Web.Models.Settings
 {
@@ -14,8 +15,8 @@ namespace SqlThunderstorm.Web.Models.Settings
         public required string? OriginalName { get; init; }
 
         /// <summary>Group the environment is saved into (changing it moves the environment).</summary>
-        [Required(ErrorMessage = "Group is required")]
-        [StringLength(100, ErrorMessage = "Group name must be at most 100 characters")]
+        [Required(ErrorMessage = Translations.Keys.Settings.Validation.GroupRequired)]
+        [StringLength(100, ErrorMessage = Translations.Keys.Settings.Validation.GroupNameLength)]
         public required string Group { get; init; }
 
         [Required]

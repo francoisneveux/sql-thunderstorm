@@ -1,22 +1,27 @@
 @* Results toolbar (GROUPED / DETAIL, exports), file and result-set tabs, and the container that
    sqlthunderstorm.js renders into. Shared by Home (live results) and History (stored results). *@
+@{
+    Translations.ResultsNamespace results = i18n.Results();
+}
 <div class="qs-results-toolbar">
     <div class="qs-result-toggle">
-        <button class="qs-tab active" data-result-mode="grouped" onclick="toggleResultMode('grouped')">GROUPED</button>
-        <button class="qs-tab" data-result-mode="individual" onclick="toggleResultMode('individual')">DETAIL</button>
+        <button class="qs-tab active" data-result-mode="grouped" onclick="toggleResultMode('grouped')">@await results.GroupedAsync()</button>
+        <button class="qs-tab" data-result-mode="individual" onclick="toggleResultMode('individual')">@await results.DetailAsync()</button>
     </div>
     <div class="qs-export-group">
         <button class="qs-btn-sm" onclick="exportCSV()">CSV</button>
         <button class="qs-btn-sm" onclick="exportJSON()">JSON</button>
         <button class="qs-btn-sm" onclick="exportXLSX()">XLSX</button>
-        <button class="qs-btn-sm" id="copyResultsButton" onclick="copyResults()" title="Copy to clipboard (pastes as table in Excel, Outlook, Teams)"><span class="bi bi-clipboard"></span> COPY</button>
+        <button class="qs-btn-sm" id="copyResultsButton" onclick="copyResults()" title="@await results.CopyTitleAsync()"><span class="bi bi-clipboard"></span> @await results.CopyAsync()</button>
     </div>
 </div>
 <div class="qs-result-tabs" id="result-file-tabs"></div>
 <div class="qs-result-tabs qs-result-set-tabs" id="result-set-tabs"></div>
+@* Texts of the results engine of sqlthunderstorm.js (message() / quantity()), translated server-side *@
+<script type="application/json" data-role="i18n">@Json.Serialize(await results.Client.ToObjectAsync())</script>
 <div id="results-container" class="qs-results-scroll">
     <div class="qs-empty-state">
         <span class="qs-empty-icon bi bi-caret-right-fill"></span>
-        <span>Awaiting execution</span>
+        <span>@await results.AwaitingExecutionAsync()</span>
     </div>
 </div>

@@ -13,12 +13,15 @@ namespace SqlThunderstorm.Web.Services
         /// <summary>Packages used only at build time (not shipped), left out of the page.</summary>
         public static readonly IReadOnlyList<string> BuildTooling =
         [
-            "Microsoft.VisualStudio.Azure.Containers.Tools.Targets"
+            "Microsoft.VisualStudio.Azure.Containers.Tools.Targets",
+            "I18Next.Net.Generators"
         ];
 
         public static readonly IReadOnlyList<LicensedPackage> DirectPackages =
         [
             new LicensedPackage { Name = "Humanizer", Version = "3.0.10", License = "MIT" },
+            new LicensedPackage { Name = "I18Next.Net", Version = "2.0.0", License = "Apache-2.0" },
+            new LicensedPackage { Name = "I18Next.Net.Extensions", Version = "2.0.0", License = "Apache-2.0" },
             new LicensedPackage { Name = "Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation", Version = "10.0.15", License = "MIT" },
             new LicensedPackage { Name = "Serilog.AspNetCore", Version = "11.0.0", License = "Apache-2.0" },
             new LicensedPackage { Name = "Serilog.Settings.Configuration", Version = "11.0.0", License = "Apache-2.0" },

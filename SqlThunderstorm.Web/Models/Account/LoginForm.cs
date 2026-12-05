@@ -1,16 +1,17 @@
 using System.ComponentModel.DataAnnotations;
+using SqlThunderstorm.Web.Localization;
 
 namespace SqlThunderstorm.Web.Models.Account
 {
     /// <summary>Login form of <c>/Account/Login</c>.</summary>
     public sealed record LoginForm
     {
-        [Required(ErrorMessage = "User name is required")]
-        [StringLength(128, ErrorMessage = "User name must be at most 128 characters")]
+        [Required(ErrorMessage = Translations.Keys.Account.Validation.UserNameRequired)]
+        [StringLength(128, ErrorMessage = Translations.Keys.Account.Validation.UserNameLength)]
         public required string Username { get; init; }
 
-        [Required(ErrorMessage = "Password is required")]
-        [StringLength(256, ErrorMessage = "Password must be at most 256 characters")]
+        [Required(ErrorMessage = Translations.Keys.Account.Validation.PasswordRequired)]
+        [StringLength(256, ErrorMessage = Translations.Keys.Account.Validation.PasswordLength)]
         public required string Password { get; init; }
 
         /// <summary>Local URL to go back to after the login (only local URLs are followed).</summary>

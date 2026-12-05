@@ -1,8 +1,10 @@
+using I18Next.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Web.Filters;
+using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Models.Settings;
 using SqlThunderstorm.Web.Services;
@@ -23,7 +25,8 @@ namespace SqlThunderstorm.Web.Controllers
     public class SettingsController(
         ISqlThunderstormConfigurationStore configurationStore,
         SettingsFormMapper mapper,
-        DatabaseBrowser databaseBrowser) : Controller
+        DatabaseBrowser databaseBrowser,
+        II18Next i18n) : Controller
     {
         public const string MessageTempDataKey = "SettingsMessage";
         private const int DefaultSqlServerPort = 1433;
@@ -32,6 +35,7 @@ namespace SqlThunderstorm.Web.Controllers
         private readonly ISqlThunderstormConfigurationStore _configurationStore = configurationStore;
         private readonly SettingsFormMapper _mapper = mapper;
         private readonly DatabaseBrowser _databaseBrowser = databaseBrowser;
+        private readonly Translations.SettingsNamespace _text = i18n.Settings();
 
         // ---------------------------------------------------------------- navigation
 
@@ -107,7 +111,7 @@ namespace SqlThunderstorm.Web.Controllers
                 && FindGroup(_configurationStore.Current.Groups, name) is not null;
             if (nameTaken)
             {
-                ModelState.AddModelError(nameof(GroupEditForm.Name), $"A group named '{name}' already exists");
+                ModelState.AddModelError(nameof(GroupEditForm.Name), await _text.GroupExistsAsync(name: name));
             }
 
             if (ModelState.IsValid)
@@ -124,7 +128,7 @@ namespace SqlThunderstorm.Web.Controllers
                             .ToArray()
                     },
                     cancellationToken);
-                TempData[MessageTempDataKey] = $"Group '{name}' saved.";
+                TempData[MessageTempDataKey] = await _text.GroupSavedAsync(name: name);
                 result = RedirectToAction(nameof(Index), new { group = name, q });
             }
             else
@@ -144,7 +148,7 @@ namespace SqlThunderstorm.Web.Controllers
                     Groups = current.Groups.Where(g => !SameName(g.Name, originalName)).ToArray()
                 },
                 cancellationToken);
-            TempData[MessageTempDataKey] = $"Group '{originalName}' deleted.";
+            TempData[MessageTempDataKey] = await _text.GroupDeletedAsync(name: originalName);
 
             return RedirectToAction(nameof(Index), new { q });
         }
@@ -156,7 +160,7 @@ namespace SqlThunderstorm.Web.Controllers
         {
             IActionResult result;
 
-            ValidateEnvironment(form);
+            await ValidateEnvironmentAsync(form);
 
             if (ModelState.IsValid)
             {
@@ -165,7 +169,7 @@ namespace SqlThunderstorm.Web.Controllers
                 await _configurationStore.UpdateAsync(
                     current => MoveEnvironment(current, form.OriginalGroup, form.OriginalName, targetGroup, environment),
                     cancellationToken);
-                TempData[MessageTempDataKey] = $"Environment '{environment.Name}' saved in '{targetGroup}'.";
+                TempData[MessageTempDataKey] = await _text.EnvironmentSavedAsync(name: environment.Name, group: targetGroup);
                 result = RedirectToAction(nameof(Index), new { group = targetGroup, env = environment.Name, q });
             }
             else
@@ -183,7 +187,7 @@ namespace SqlThunderstorm.Web.Controllers
             await _configurationStore.UpdateAsync(
                 current => MoveEnvironment(current, originalGroup, originalName, null, null),
                 cancellationToken);
-            TempData[MessageTempDataKey] = $"Environment '{originalName}' deleted from '{originalGroup}'.";
+            TempData[MessageTempDataKey] = await _text.EnvironmentDeletedAsync(name: originalName, group: originalGroup);
 
             return RedirectToAction(nameof(Index), new { group = originalGroup, q });
         }
@@ -318,7 +322,7 @@ namespace SqlThunderstorm.Web.Controllers
             return indexes;
         }
 
-        private void ValidateEnvironment(EnvironmentEditForm form)
+        private async Task ValidateEnvironmentAsync(EnvironmentEditForm form)
         {
             EnvironmentForm environment = form.Environment;
             string name = environment.Name.Trim();
@@ -326,7 +330,7 @@ namespace SqlThunderstorm.Web.Controllers
 
             if (targetGroup is null)
             {
-                ModelState.AddModelError(nameof(EnvironmentEditForm.Group), $"Group '{form.Group}' does not exist");
+                ModelState.AddModelError(nameof(EnvironmentEditForm.Group), await _text.GroupMissingAsync(name: form.Group));
             }
 
             bool isSameEnvironment = SameName(form.Group, form.OriginalGroup) && SameName(name, form.OriginalName);
@@ -336,7 +340,7 @@ namespace SqlThunderstorm.Web.Controllers
                 && FindEnvironment(targetGroup, name) is not null;
             if (nameTaken)
             {
-                ModelState.AddModelError($"{EnvironmentPrefix}.Name", $"Group '{targetGroup!.Name}' already has an environment named '{name}'");
+                ModelState.AddModelError($"{EnvironmentPrefix}.Name", await _text.EnvironmentExistsAsync(group: targetGroup!.Name, name: name));
             }
 
             HashSet<string> serverKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -347,7 +351,7 @@ namespace SqlThunderstorm.Web.Controllers
                 string serverKey = $"{server.HostName.Trim()}:{server.Port}";
                 if (!string.IsNullOrWhiteSpace(server.HostName) && !serverKeys.Add(serverKey))
                 {
-                    ModelState.AddModelError($"{EnvironmentPrefix}.Servers[{s}].HostName", $"Server '{serverKey}' is defined more than once in this environment");
+                    ModelState.AddModelError($"{EnvironmentPrefix}.Servers[{s}].HostName", await _text.ServerDuplicateAsync(server: serverKey));
                 }
 
                 HashSet<string> databaseNames = new(StringComparer.OrdinalIgnoreCase);
@@ -357,7 +361,7 @@ namespace SqlThunderstorm.Web.Controllers
                     DatabaseForm database = server.Databases[d];
                     if (!string.IsNullOrWhiteSpace(database.Name) && !databaseNames.Add(database.Name.Trim()))
                     {
-                        ModelState.AddModelError($"{EnvironmentPrefix}.Servers[{s}].Databases[{d}].Name", $"Database '{database.Name.Trim()}' is listed more than once on this server");
+                        ModelState.AddModelError($"{EnvironmentPrefix}.Servers[{s}].Databases[{d}].Name", await _text.DatabaseDuplicateAsync(name: database.Name.Trim()));
                     }
                 }
             }

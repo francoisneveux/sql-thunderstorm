@@ -13,6 +13,7 @@ using SqlThunderstorm.Infrastructure.PostgreSql.Service;
 using SqlThunderstorm.Infrastructure.SQLServer.Service;
 using SqlThunderstorm.Web.Filters;
 using SqlThunderstorm.Web.Hubs;
+using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Middleware;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Services;
@@ -29,10 +30,14 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
     .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true,
         outputTemplate: "{Timestamp:HH:mm:ss.fff} [{Level:u3}] {Message:lj}{NewLine}{Exception}"));
 
+// English/French UI: typed translations (I18Next.Net), language from the URL prefix (/fr/...), see AppLanguages.
+builder.Services.AddAppLocalization();
 IMvcBuilder mvc = builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add<ValidateModelStateAttribute>();
-});
+})
+    // ErrorMessage of the validation attributes = a translation key (Translations.Keys...), translated by I18Next's IStringLocalizer
+    .AddDataAnnotationsLocalization();
 
 if (builder.Environment.IsDevelopment())
 {
@@ -150,12 +155,18 @@ if (authOptions.Enabled && !LoginValidator.Accounts(authOptions).Any(a => a.Role
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseStaticFiles();
 app.UseRouting();
+app.UseAppLocalization();
 if (authOptions.Enabled)
 {
     app.UseAuthentication();
 }
 app.UseAuthorization();
 
+// Pages carry the language as first segment (/fr/History); without it (/, links from outside) the page is served in
+// English and the _Layout head script redirects to the language saved in localStorage.
+app.MapControllerRoute(
+    name: "localized",
+    pattern: $"{{{AppLanguages.RouteKey}:regex({AppLanguages.RouteConstraint})}}/{{controller=Home}}/{{action=Index}}/{{id?}}");
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
