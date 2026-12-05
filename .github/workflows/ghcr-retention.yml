@@ -1,0 +1,58 @@
+name: GHCR retention
+
+# Deletes the old images of ghcr.io/<owner>/sql-thunderstorm that nobody needs any more. Final versions (1.2.5, 1.2,
+# latest) are never touched. Each run:
+#   1. deletes the prereleases (<version>-<branch>.<run>) older than 14 days, except the current image of each branch:
+#      it also carries the branch tag (feature-login), which the filter does not select, so the action keeps it (and
+#      logs a "matched some, but not all tags" warning for it). The last image of a deleted branch stays until it is
+#      deleted by hand on GitHub (Packages → sql-thunderstorm → Package settings)
+#   2. deletes the untagged versions older than 1 day: the attestation manifests of the images deleted by step 1. The
+#      action never deletes the children (platform images, attestations) of an image it keeps, and deletes nothing
+#      for a package whose manifests cannot be read (fail-closed)
+# The workflow's GITHUB_TOKEN needs the Admin role on the package: Package settings → Manage Actions access → this
+# repository, role Admin. Manual run: Actions → GHCR retention → Run workflow (dry run = list without deleting).
+on:
+  schedule:
+    - cron: "17 3 * * *" # every day at 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "List the versions that would be deleted, without deleting them"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ghcr-retention
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  clean:
+    name: Delete old images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Old prereleases
+        uses: snok/container-retention-policy@d3bdcf5ce9b05f685154e4a16c39233b245e3d53 # v3.1.0
+        with:
+          account: user
+          token: ${{ secrets.GITHUB_TOKEN }}
+          image-names: sql-thunderstorm
+          image-tags: "*.*.*-*"
+          tag-selection: tagged
+          cut-off: 14d
+          dry-run: ${{ inputs.dry-run || false }}
+
+      - name: Untagged versions
+        uses: snok/container-retention-policy@d3bdcf5ce9b05f685154e4a16c39233b245e3d53 # v3.1.0
+        with:
+          account: user
+          token: ${{ secrets.GITHUB_TOKEN }}
+          image-names: sql-thunderstorm
+          tag-selection: untagged
+          cut-off: 1d
+          dry-run: ${{ inputs.dry-run || false }}
