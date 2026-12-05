@@ -183,7 +183,7 @@ It also starts a ClickHouse instance (`sql-thunderstorm-clickhouse-dev`, host po
 - The Docker image is built with the build argument `VERSION` (→ `-p:Version`); the header shows the informational version (`AppVersion.Current`: `v1.2.5` or `v1.2.5-feature-login.42`, without the `+sha` build metadata). `VersionPrefix` in `Directory.Build.props` is only the version of a local build (`dotnet run`)
 
 ### Demo video
-`demo/` holds the scripted demo (Playwright `record.js` + Python `detect.py`/`sound.py`) that produces `demo/sql-thunderstorm-demo.mp4`/`.webm`; see `demo/README.md`. Update `record.js` when a user-visible feature is added. Dependencies (`node_modules/`, `pylib/`) and intermediate files (`out/`) are git-ignored.
+`demo/` holds the scripted demo (Playwright `record.js` + Python `detect.py`/`sound.py`) that produces `demo/sql-thunderstorm-demo.mp4`; see `demo/README.md`. The `.mp4` and the `.gif` preview (`preview.py`) are committed and shown at the top of `README.md`. Update `record.js` when a user-visible feature is added. Dependencies (`node_modules/`, `pylib/`) and intermediate files (`out/`) are git-ignored.
 
 ### Docker Build
 `.gitattributes` forces LF on `*.sh`: they run in Linux containers, and a CRLF checkout (Windows, `core.autocrlf`) makes the image fail with `exec /app/entrypoint.sh: no such file or directory`.

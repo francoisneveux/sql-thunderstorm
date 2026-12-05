@@ -7,6 +7,14 @@
 
 Run your SQL scripts on many databases at once and compare the results side by side.
 
+<p align="center">
+  <a href="demo/sql-thunderstorm-demo.mp4">
+    <img src="demo/sql-thunderstorm-demo.gif" alt="SQL Thunderstorm demo: one script run on several databases in parallel" width="960">
+  </a>
+  <br>
+  <a href="demo/sql-thunderstorm-demo.mp4">Watch the full demo (3 min, with sound)</a>
+</p>
+
 SQL Thunderstorm is an ASP.NET Core (.NET 10) web application: you write SQL in a Monaco editor, pick a
 group of databases and one or more of its environments, and each script runs **in parallel** on every
 database of those environments. Results stream back live (SignalR) and are kept in an execution
