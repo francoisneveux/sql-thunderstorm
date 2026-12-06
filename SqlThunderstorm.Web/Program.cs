@@ -17,8 +17,13 @@ using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Services;
 using System.Security.Cryptography.X509Certificates;
 
+// {Message:j}: the values of a message are written as JSON (strings quoted, line breaks and control characters
+// escaped), so a value from a request (user name, file name...) cannot forge a log line (CodeQL cs/log-forging).
+// Never ":l", which writes strings raw.
+const string ConsoleOutputTemplate = "{Timestamp:HH:mm:ss.fff} [{Level:u3}] {Message:j}{NewLine}{Exception}";
+
 Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true)
+    .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true, outputTemplate: ConsoleOutputTemplate)
     .CreateBootstrapLogger();
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -27,7 +32,7 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Services(services)
     .Enrich.FromLogContext()
     .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true,
-        outputTemplate: "{Timestamp:HH:mm:ss.fff} [{Level:u3}] {Message:lj}{NewLine}{Exception}"));
+        outputTemplate: ConsoleOutputTemplate));
 
 // English/French UI: typed translations (I18Next.Net), language from the URL prefix (/fr/...), see AppLanguages.
 builder.Services.AddAppLocalization();
