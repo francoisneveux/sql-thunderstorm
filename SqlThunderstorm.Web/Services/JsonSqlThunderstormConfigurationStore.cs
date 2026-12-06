@@ -3,6 +3,7 @@ using SqlThunderstorm.Web.Models.Configuration;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace SqlThunderstorm.Web.Services
 {
@@ -21,14 +22,17 @@ namespace SqlThunderstorm.Web.Services
     {
         private const string EncryptedPrefix = "enc:";
         private const string DefaultFilePath = "data/sqlthunderstorm.config.json";
-        private const string LegacyGroupName = "Default";
 
         private static readonly JsonSerializerOptions SerializerOptions = new()
         {
             WriteIndented = true,
             PropertyNameCaseInsensitive = true,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            Converters = { new JsonStringEnumConverter() }
+            Converters = { new JsonStringEnumConverter() },
+            // The models are "required" for the code that builds them, but the file omits null values
+            // (WhenWritingNull) and may lack a property (Engine of an older file): read them as optional,
+            // Complete fills what is missing.
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { MakePropertiesOptional } }
         };
 
         private readonly IDataProtector _protector = dataProtectionProvider.CreateProtector("SqlThunderstorm.Configuration.Password");
@@ -84,7 +88,7 @@ namespace SqlThunderstorm.Web.Services
             try
             {
                 string json = File.ReadAllText(_filePath);
-                stored = JsonSerializer.Deserialize<SqlThunderstormConfiguration>(json, SerializerOptions) ?? new SqlThunderstormConfiguration();
+                stored = JsonSerializer.Deserialize<SqlThunderstormConfiguration>(json, SerializerOptions) ?? Empty();
             }
             catch (JsonException ex)
             {
@@ -93,13 +97,13 @@ namespace SqlThunderstorm.Web.Services
 
             logger.LogInformation("Configuration loaded from {FilePath}", _filePath);
 
-            return MapPasswords(MigrateLegacy(stored), Decrypt);
+            return MapPasswords(Complete(stored), Decrypt);
         }
 
         private SqlThunderstormConfiguration Seed()
         {
-            SqlThunderstormConfiguration seed = MigrateLegacy(
-                configuration.GetSection("SqlThunderstorm").Get<SqlThunderstormConfiguration>() ?? new SqlThunderstormConfiguration());
+            SqlThunderstormConfiguration seed = Complete(
+                configuration.GetSection("SqlThunderstorm").Get<SqlThunderstormConfiguration>() ?? Empty());
 
             try
             {
@@ -156,15 +160,46 @@ namespace SqlThunderstorm.Web.Services
             return result;
         }
 
-        /// <summary>Moves a legacy top-level environment list into a "Default" group.</summary>
-        private static SqlThunderstormConfiguration MigrateLegacy(SqlThunderstormConfiguration source)
+        private static SqlThunderstormConfiguration Empty()
         {
-            SqlThunderstormConfiguration result = source.Environments is { Length: > 0 }
-                ? new SqlThunderstormConfiguration
+            return new SqlThunderstormConfiguration { Groups = [] };
+        }
+
+        private static void MakePropertiesOptional(JsonTypeInfo typeInfo)
+        {
+            foreach (JsonPropertyInfo property in typeInfo.Properties)
+            {
+                property.IsRequired = false;
+            }
+        }
+
+        /// <summary>
+        /// Replaces the lists the JSON file or the configuration section left out (null despite the
+        /// non-nullable types: neither the deserializer nor the binder runs the constructor checks) with empty ones.
+        /// A missing Engine is already <see cref="Domain.Entities.DatabaseEngine.SqlServer"/> (value 0).
+        /// </summary>
+        private static SqlThunderstormConfiguration Complete(SqlThunderstormConfiguration source)
+        {
+            SqlThunderstormConfiguration result = new()
+            {
+                Groups = (source.Groups ?? []).Select(group => new GroupConfiguration
                 {
-                    Groups = [.. source.Groups, new GroupConfiguration { Name = LegacyGroupName, Environments = source.Environments }]
-                }
-                : source;
+                    Name = group.Name,
+                    Environments = (group.Environments ?? []).Select(environment => new EnvironmentConfiguration
+                    {
+                        Name = environment.Name,
+                        Servers = (environment.Servers ?? []).Select(server => new ServerConfiguration
+                        {
+                            Engine = server.Engine,
+                            HostName = server.HostName,
+                            Port = server.Port,
+                            DefaultUserName = server.DefaultUserName,
+                            DefaultPassword = server.DefaultPassword,
+                            Databases = server.Databases ?? []
+                        }).ToArray()
+                    }).ToArray()
+                }).ToArray()
+            };
 
             return result;
         }

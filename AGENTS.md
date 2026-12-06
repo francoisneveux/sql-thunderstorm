@@ -102,13 +102,13 @@ The Web project follows a clean separation of concerns:
 
 ### Editable Configuration (Settings page)
 - Hierarchy: **group** (one kind of database, e.g. Billing) → environment → server → database. Environment names are unique within a group, not globally
-- A legacy top-level `Environments` list (old file or `SqlThunderstorm:Environments` settings) is moved into a `Default` group on load
 - Execute opens `executeModal` (Home/Index.cshtml): pick one group (radio) then its environments (checkboxes); the hub's `ExecuteQuery(group, environments, query, source)` and `DatabaseResolver.Resolve(group, environments)` take the group
 - Environments/servers/databases are edited at `/Settings` (`SettingsController`): master-detail, the sidebar lists environments (GET filter `?q=`), the main pane edits and saves one environment at a time (`?env=`). Server-rendered; add/remove server/database post the form to dedicated actions, no JS
 - **Browse** (per server, next to `+ Database`): posts the whole form to `BrowseDatabases?server=N`, which lists the server's databases with the credentials **of the form** (`SettingsFormMapper.ToServer`: the typed password even before Save, else the stored one, none if "clear" is ticked; per-database credentials are not used) and re-renders it with the `browseDatabasesModal` (`SettingsViewModel.Browse`), rendered inside the environment form and opened on load by `initBrowseDatabases()` in `sqlthunderstorm.js`: one database per line (checkbox), a filter field (client-side, on `data-name`; Enter is blocked so it does not Save). Databases already listed on that server (trimmed, case-insensitive) are checked and disabled. "Add selected" posts to `AddDatabases?server=N`, which appends the ticked ones (`selected`) with the server credentials and drops the blank placeholder row of a new server (`ServerDatabaseSelection`); Close just dismisses the modal. A connection error or a 30 s timeout is shown in the modal (`DatabaseBrowser`, scoped service). Manual `+ Database` is unchanged
 - Oracle: Browse needs a **service**: the `ServiceName` field (`ServerForm.ServiceName`, not saved) appears next to Browse only while the ENGINE select is on Oracle (CSS `:has()`), prefilled with the service of the server's first database (`ServerDatabaseSelection.DefaultServiceName`); the schemas found are offered as `SERVICE/SCHEMA`
 - `ISqlThunderstormConfigurationStore.UpdateAsync` applies a change under a lock, so saving one environment never overwrites another
 - `ISqlThunderstormConfigurationStore` (`JsonSqlThunderstormConfigurationStore`, singleton) owns the configuration: JSON file `data/sqlthunderstorm.config.json` under the content root (override with `SqlThunderstorm:ConfigPath`), seeded on first start from the `SqlThunderstorm` config section, which is ignored afterwards
+- Its models (`SqlThunderstormConfiguration` → `GroupConfiguration` → `EnvironmentConfiguration` → `ServerConfiguration` → `DatabaseConfiguration`) are immutable: **`required init` on every property, no default value**. Reading tolerates what the file or the section leaves out: the store's `JsonSerializerOptions` turn `required` off when deserializing (the file omits null values, `WhenWritingNull`; older files have no `Engine`), the seed is bound by the reflection `ConfigurationBinder` (which ignores `required` and sets `init`), and `Complete()` replaces the missing lists with empty ones; a missing `Engine` is `SqlServer` (value 0 of `DatabaseEngine`). A new property = `required init` too, and its absence handled in `Complete()` if `null`/`default` is not right
 - Passwords are stored encrypted with Data Protection (`enc:` prefix) and never sent to the browser (the form carries an encrypted token; empty field = unchanged)
 - Docker: `/app/data` and `/home/app/.aspnet/DataProtection-Keys` are named volumes in `docker-compose.yml` so the configuration survives redeploys (`docker compose down -v` deletes them)
 - Read configuration via `ISqlThunderstormConfigurationStore.Current`, never `IOptions<SqlThunderstormConfiguration>`
@@ -222,7 +222,7 @@ docker build -t sql-thunderstorm -f SqlThunderstorm.Web/Dockerfile .
 - `SqlThunderstorm.Infrastructure.MySql.Test`: unit tests for `MySqlValueConverter`, plus `MySqlEngineTests` (integration, need `sql-thunderstorm-mysql-dev`; `TEST_MYSQL_HOST`/`TEST_MYSQL_PORT`, default `localhost:13306`)
 - `SqlThunderstorm.Infrastructure.Oracle.Test`: unit tests for `OracleScriptSplitter`, `OracleValueConverter` and `OracleTarget`, plus `OracleEngineTests` (integration, need `sql-thunderstorm-oracle-dev`; `TEST_ORACLE_HOST`/`TEST_ORACLE_PORT`, default `localhost:11521`)
 - Every engine test class also covers `ListDatabasesAsync` against its dev container (databases found, system ones excluded, wrong password reported as an error); `MySqlSystemSchemaTests` and `OracleTargetTests` cover the pure parts
-- `SqlThunderstorm.Web.Test`: unit tests (no database) for `LocalizationTests` (language switch URL, plurals, French; `TestTranslations.English` = the real files, no language detection), `ThirdPartyLicensesTests` (the Licenses page lists exactly the `PackageReference`s of the shipped projects with their versions), `ExceptionHandlingMiddleware` (400/500/redirect/aborted request), `SqlScriptImporterDownloadTests` (download failures → `ScriptImportException`), `ServerDatabaseSelection` (Browse marking/adding), `SettingsFormMapper.ToServer` (typed / stored / cleared password) and `SqlScriptImporter` archives (`SqlScriptImporterArchiveTests`: zip/7z fixtures of `Fixtures/` made with 7-Zip: content, root only, encrypted, truncated, detection by signature)
+- `SqlThunderstorm.Web.Test`: unit tests (no database) for `LocalizationTests` (language switch URL, plurals, French; `TestTranslations.English` = the real files, no language detection), `ThirdPartyLicensesTests` (the Licenses page lists exactly the `PackageReference`s of the shipped projects with their versions), `ExceptionHandlingMiddleware` (400/500/redirect/aborted request), `SqlScriptImporterDownloadTests` (download failures → `ScriptImportException`), `ServerDatabaseSelection` (Browse marking/adding), `SettingsFormMapper.ToServer` (typed / stored / cleared password), `JsonSqlThunderstormConfigurationStore` (`JsonSqlThunderstormConfigurationStoreTests`: a file without null values, `Engine` or lists, a seed without `Databases`, encrypted password read back) and `SqlScriptImporter` archives (`SqlScriptImporterArchiveTests`: zip/7z fixtures of `Fixtures/` made with 7-Zip: content, root only, encrypted, truncated, detection by signature)
 
 ## Implementation Status
 
@@ -322,7 +322,7 @@ public class Server
 }
 ```
 
-**Note**: Configuration classes bound from `appsettings.json` use `set` (not `init`) and are exempt from this rule.
+**Note**: Options classes bound with `IOptions<T>` (`AuthOptions`, `AuthUserOptions`, `HistoryOptions`) use `set` with default values and are exempt from this rule. The editable configuration models (`SqlThunderstormConfiguration` and its children) are **not** exempt: `required init`, no default value (see Editable Configuration).
 
 **Immutable Collections (IReadOnlyList)**
 
@@ -489,23 +489,23 @@ public class ExecuteQueryRequest
 }
 ```
 
-**Options/Configuration Classes - Use `set`:**
+**Options Classes - Use `set`:**
 ```csharp
-// ✅ GOOD - set accessor for configuration binding
-public class SqlThunderstormConfiguration
+// ✅ GOOD - set accessor and default values for the Options pattern
+public class HistoryOptions
 {
-    public EnvironmentConfiguration[] Environments { get; set; } = Array.Empty<EnvironmentConfiguration>();
+    public int RetentionDays { get; set; } = 7;
 }
 ```
 
-**IMPORTANT Exception:** Only classes used with ASP.NET Core **Options Pattern** (`IOptions<T>`) or **configuration binding** (`IConfiguration.GetSection()`) **MUST use `set`** because the configuration framework uses reflection to populate properties from JSON/configuration files.
+**IMPORTANT Exception:** Only classes used with the ASP.NET Core **Options Pattern** (`IOptions<T>`, `Configure<T>`, `BindConfiguration`) use `set`, because their defaults apply to whatever the configuration leaves out. A model read with `IConfiguration.GetSection().Get<T>()` or `JsonSerializer` stays `required init` without default (the reflection binder sets `init` properties and ignores `required`): fill what is missing after reading, like `JsonSqlThunderstormConfigurationStore.Complete()`.
 
 **Summary:**
 - ✅ **Request DTOs** (API input) → `required init` (immutable)
 - ✅ **Domain Entities** → `required init` (immutable)
 - ✅ **View Models** (MVC) → `init` (immutable, MVC model binding supports it)
-- ⚠️ **Options Classes** (`IOptions<T>`) → `set` (mutable, required for configuration framework)
-- ⚠️ **Configuration Classes** (bound from appsettings.json) → `set` (mutable, required for configuration framework)
+- ✅ **Editable configuration models** (`SqlThunderstormConfiguration`…, stored in `sqlthunderstorm.config.json`) → `required init`, no default value
+- ⚠️ **Options Classes** (`IOptions<T>`) → `set` with defaults (mutable, required for the Options pattern)
 
 Benefits of `required init` for DTOs:
 - **Immutability** - Objects cannot be modified after creation
