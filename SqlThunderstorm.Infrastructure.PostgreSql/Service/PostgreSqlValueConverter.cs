@@ -1,3 +1,4 @@
+using NpgsqlTypes;
 using System.Buffers.Binary;
 using System.Collections;
 using System.Globalization;
@@ -5,7 +6,6 @@ using System.Net;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
-using NpgsqlTypes;
 
 namespace SqlThunderstorm.Infrastructure.PostgreSql.Service
 {

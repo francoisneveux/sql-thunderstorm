@@ -1,5 +1,4 @@
 @model SqlThunderstorm.Web.Models.Settings.SettingsViewModel
-@using Humanizer
 @using Microsoft.AspNetCore.Mvc.ModelBinding
 @using SqlThunderstorm.Domain.Entities
 @using SqlThunderstorm.Web.Controllers
@@ -7,7 +6,9 @@
 @using SqlThunderstorm.Web.Services
 
 @{
-    ViewData["Title"] = "Settings";
+    Translations.SettingsNamespace settings = I18N.Settings();
+    Translations.CommonNamespace common = I18N.Common();
+    ViewData["Title"] = await settings.TitleAsync();
     string? message = TempData[SettingsController.MessageTempDataKey] as string;
     bool hasErrors = !ViewData.ModelState.IsValid;
     EnvironmentEditForm? editor = Model.Editor;
@@ -50,28 +51,28 @@
     @* ---------- Sidebar: environment list ---------- *@
     <aside class="qs-settings-sidebar" id="settings-panel">
         <div class="qs-settings-sidebar-head">
-            <span class="qs-panel-label">GROUPS</span>
+            <span class="qs-panel-label">@await settings.GroupsAsync()</span>
             <span class="qs-settings-count">@Model.GroupNames.Count</span>
         </div>
         <form method="get" asp-action="Index" class="qs-settings-filter">
             <i class="bi bi-search"></i>
-            <input class="form-control form-control-sm" type="search" name="q" value="@Model.Filter" placeholder="Filter group, env, server, db" aria-label="Filter" />
+            <input class="form-control form-control-sm" type="search" name="q" value="@Model.Filter" placeholder="@await settings.FilterPlaceholderAsync()" aria-label="@await common.FilterAsync()" />
         </form>
 
         <nav class="qs-settings-env-list">
             @if (Model.Groups.Count == 0)
             {
-                <div class="qs-settings-env-none">@(string.IsNullOrWhiteSpace(Model.Filter) ? "No group yet." : "No match.")</div>
+                <div class="qs-settings-env-none">@(string.IsNullOrWhiteSpace(Model.Filter) ? await settings.NoGroupAsync() : await common.NoMatchAsync())</div>
             }
             @foreach (GroupSummary group in Model.Groups)
             {
                 bool groupActive = groupEditor is not null && string.Equals(group.Name, selectedGroup, StringComparison.OrdinalIgnoreCase);
                 <div class="qs-settings-group">
-                    <a class="qs-settings-group-link @(groupActive ? "active" : "")" asp-action="Index" asp-route-group="@group.Name" asp-route-q="@Model.Filter" title="Edit group">
+                    <a class="qs-settings-group-link @(groupActive ? "active" : "")" asp-action="Index" asp-route-group="@group.Name" asp-route-q="@Model.Filter" title="@await settings.EditGroupAsync()">
                         <i class="bi bi-collection"></i>
                         <span class="qs-settings-group-name">@group.Name</span>
                         <partial name="_EngineIcons" model="@group.Engines" />
-                        <span class="qs-settings-env-link-meta">@group.TotalEnvironmentCount env</span>
+                        <span class="qs-settings-env-link-meta">@await common.EnvCountAsync(group.TotalEnvironmentCount)</span>
                     </a>
                     @foreach (EnvironmentSummary environment in group.Environments)
                     {
@@ -81,20 +82,20 @@
                         <a class="qs-settings-env-link @(active ? "active" : "")" asp-action="Index" asp-route-group="@group.Name" asp-route-env="@environment.Name" asp-route-q="@Model.Filter">
                             <span class="qs-settings-env-link-name">@environment.Name</span>
                             <partial name="_EngineIcons" model="@environment.Engines" />
-                            <span class="qs-settings-env-link-meta">@environment.ServerCount srv · @environment.DatabaseCount db</span>
+                            <span class="qs-settings-env-link-meta">@await settings.ServersAndDatabasesAsync(servers: environment.ServerCount, databases: environment.DatabaseCount)</span>
                         </a>
                     }
-                    <a class="qs-settings-env-add @(isNew && string.Equals(editor!.Group, group.Name, StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-action="New" asp-route-group="@group.Name" asp-route-q="@Model.Filter"><i class="bi bi-plus-lg"></i> environment</a>
+                    <a class="qs-settings-env-add @(isNew && string.Equals(editor!.Group, group.Name, StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-action="New" asp-route-group="@group.Name" asp-route-q="@Model.Filter"><i class="bi bi-plus-lg"></i> @await settings.AddEnvironmentAsync()</a>
                 </div>
             }
         </nav>
 
         <div class="qs-settings-sidebar-foot">
-            <a class="btn btn-secondary btn-sm w-100 @(isNewGroup ? "active" : "")" asp-action="NewGroup" asp-route-q="@Model.Filter"><i class="bi bi-plus-lg"></i> Group</a>
+            <a class="btn btn-secondary btn-sm w-100 @(isNewGroup ? "active" : "")" asp-action="NewGroup" asp-route-q="@Model.Filter"><i class="bi bi-plus-lg"></i> @await settings.AddGroupAsync()</a>
             <div class="qs-settings-file" title="@Model.ConfigFilePath"><i class="bi bi-hdd"></i> @Model.ConfigFilePath</div>
         </div>
     </aside>
-    <partial name="_PanelResizer" model='new PanelResizerViewModel { Name = "settings", Label = "environment list" }' />
+    <partial name="_PanelResizer" model='new PanelResizerViewModel { Name = "settings", Label = await settings.PanelNameAsync() }' />
 
     @* ---------- Detail: one environment ---------- *@
     <section class="qs-settings-detail">
@@ -112,27 +113,26 @@
                     <input type="hidden" name="q" value="@Model.Filter" />
                     <div class="qs-settings-detail-head">
                         <div class="qs-settings-grow">
-                            <label class="qs-settings-label" for="group-name">@(isNewGroup ? "NEW GROUP" : "GROUP")</label>
-                            <input class="form-control qs-settings-env-name @InvalidClass("Name")" id="group-name" name="Name" value="@groupEditor.Name" placeholder="e.g. Billing databases" />
+                            <label class="qs-settings-label" for="group-name">@(isNewGroup ? await settings.NewGroupAsync() : await settings.GroupAsync())</label>
+                            <input class="form-control qs-settings-env-name @InvalidClass("Name")" id="group-name" name="Name" value="@groupEditor.Name" placeholder="@await settings.GroupPlaceholderAsync()" />
                             @{ FieldError("Name"); }
                         </div>
-                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-floppy"></i> Save</button>
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-floppy"></i> @await common.SaveAsync()</button>
                         @if (!isNewGroup)
                         {
-                            <button type="button" class="btn btn-secondary btn-sm qs-settings-remove" title="Delete group" data-bs-toggle="modal" data-bs-target="#deleteGroupModal"><i class="bi bi-trash"></i></button>
+                            <button type="button" class="btn btn-secondary btn-sm qs-settings-remove" title="@await settings.DeleteGroupAsync()" data-bs-toggle="modal" data-bs-target="#deleteGroupModal"><i class="bi bi-trash"></i></button>
                         }
                     </div>
                     @if (hasErrors)
                     {
-                        <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> Not saved: fix the highlighted fields.</div>
+                        <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> @await settings.NotSavedAsync()</div>
                     }
                     <p class="qs-settings-group-help">
-                        A group gathers the environments of one kind of database (e.g. <span class="qs-mono">Billing</span> on Dev, Staging, Prod).
-                        When executing, you pick a group, then the environments to run on.
+                        @await settings.GroupHelpAsync()
                     </p>
                     @if (!isNewGroup)
                     {
-                        <a class="btn btn-secondary btn-sm" asp-action="New" asp-route-group="@groupEditor.OriginalName" asp-route-q="@Model.Filter"><i class="bi bi-plus-lg"></i> Environment in this group</a>
+                        <a class="btn btn-secondary btn-sm" asp-action="New" asp-route-group="@groupEditor.OriginalName" asp-route-q="@Model.Filter"><i class="bi bi-plus-lg"></i> @await settings.EnvironmentInGroupAsync()</a>
                     }
                 </form>
 
@@ -144,15 +144,15 @@
                                 <input type="hidden" name="originalName" value="@groupEditor.OriginalName" />
                                 <input type="hidden" name="q" value="@Model.Filter" />
                                 <div class="modal-header">
-                                    <h5 class="modal-title" id="deleteGroupModalLabel">DELETE GROUP</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    <h5 class="modal-title" id="deleteGroupModalLabel">@await settings.DeleteGroupTitleAsync()</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
                                 </div>
                                 <div class="modal-body">
-                                    Delete group <strong>@groupEditor.OriginalName</strong> and its @("environment".ToQuantity(Model.GroupEditorEnvironmentCount))? This cannot be undone.
+                                    @await settings.DeleteGroupPromptAsync(group: groupEditor.OriginalName ?? "", environments: await settings.EnvironmentCountAsync(Model.GroupEditorEnvironmentCount))
                                 </div>
                                 <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-danger">Delete</button>
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
+                                    <button type="submit" class="btn btn-danger">@await common.DeleteAsync()</button>
                                 </div>
                             </form>
                         </div>
@@ -163,7 +163,7 @@
             {
                 <div class="qs-empty-state qs-settings-empty">
                     <i class="bi bi-collection qs-empty-icon"></i>
-                    <div>Create a group, then add its environments.</div>
+                    <div>@await settings.EmptyStateAsync()</div>
                 </div>
             }
             else
@@ -178,7 +178,7 @@
 
                     <div class="qs-settings-detail-head">
                         <div class="qs-settings-group-select">
-                            <label class="qs-settings-label" for="env-group">GROUP</label>
+                            <label class="qs-settings-label" for="env-group">@await settings.GroupAsync()</label>
                             <select class="form-select @InvalidClass("Group")" id="env-group" name="Group">
                                 @foreach (string groupName in Model.GroupNames)
                                 {
@@ -188,26 +188,26 @@
                             @{ FieldError("Group"); }
                         </div>
                         <div class="qs-settings-grow">
-                            <label class="qs-settings-label" for="env-name">@(isNew ? "NEW ENVIRONMENT" : "ENVIRONMENT")</label>
-                            <input class="form-control qs-settings-env-name @InvalidClass($"{envPrefix}.Name")" id="env-name" name="@($"{envPrefix}.Name")" value="@environment.Name" placeholder="e.g. Production" />
+                            <label class="qs-settings-label" for="env-name">@(isNew ? await settings.NewEnvironmentAsync() : await settings.EnvironmentAsync())</label>
+                            <input class="form-control qs-settings-env-name @InvalidClass($"{envPrefix}.Name")" id="env-name" name="@($"{envPrefix}.Name")" value="@environment.Name" placeholder="@await settings.EnvironmentPlaceholderAsync()" />
                             @{ FieldError($"{envPrefix}.Name"); }
                         </div>
                         @* Save comes first so Enter in a field submits the form as a save. *@
-                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-floppy"></i> Save</button>
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-floppy"></i> @await common.SaveAsync()</button>
                         @if (!isNew)
                         {
-                            <button type="button" class="btn btn-secondary btn-sm qs-settings-remove" title="Delete environment" data-bs-toggle="modal" data-bs-target="#deleteEnvironmentModal"><i class="bi bi-trash"></i></button>
+                            <button type="button" class="btn btn-secondary btn-sm qs-settings-remove" title="@await settings.DeleteEnvironmentAsync()" data-bs-toggle="modal" data-bs-target="#deleteEnvironmentModal"><i class="bi bi-trash"></i></button>
                         }
                     </div>
 
                     @if (hasErrors)
                     {
-                        <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> Not saved: fix the highlighted fields.</div>
+                        <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> @await settings.NotSavedAsync()</div>
                     }
 
                     <div class="qs-settings-section-head">
-                        <span class="qs-panel-label">SERVERS</span>
-                        <button type="submit" class="btn btn-secondary btn-sm" formaction="@Url.Action("AddServer")"><i class="bi bi-plus-lg"></i> Server</button>
+                        <span class="qs-panel-label">@await settings.ServersAsync()</span>
+                        <button type="submit" class="btn btn-secondary btn-sm" formaction="@Url.Action("AddServer")"><i class="bi bi-plus-lg"></i> @await settings.ServerAsync()</button>
                     </div>
                     @{ FieldError($"{envPrefix}.Servers"); }
 
@@ -218,7 +218,7 @@
                         string srvId = $"srv-{s}";
                         bool hasServerPassword = !string.IsNullOrEmpty(server.DefaultPasswordToken);
                         bool open = Model.OpenServers.Contains(s);
-                        string title = string.IsNullOrWhiteSpace(server.HostName) ? "New server" : $"{server.HostName}:{server.Port}";
+                        string title = string.IsNullOrWhiteSpace(server.HostName) ? await settings.NewServerAsync() : $"{server.HostName}:{server.Port}";
                         // Back on this server's databases after the post (anchor of the DATABASES head)
                         string? browseAction = Url.Action("BrowseDatabases", new { server = s });
                         string browseUrl = $"{browseAction}#{srvId}-databases";
@@ -235,16 +235,16 @@
                                     }
                                     @if (hasServerPassword)
                                     {
-                                        <span title="Password set"><i class="bi bi-key"></i></span>
+                                        <span title="@await settings.PasswordSetAsync()"><i class="bi bi-key"></i></span>
                                     }
-                                    <span>@server.Databases.Count db</span>
+                                    <span>@await common.DbCountAsync(server.Databases.Count)</span>
                                 </span>
                             </summary>
 
                             <div class="qs-settings-server-body">
                                 <div class="qs-settings-server-grid">
                                     <div>
-                                        <label class="qs-settings-label" for="@srvId-engine">ENGINE</label>
+                                        <label class="qs-settings-label" for="@srvId-engine">@await settings.EngineAsync()</label>
                                         <select class="form-select form-select-sm qs-settings-engine @InvalidClass($"{srvPrefix}.Engine")" id="@srvId-engine" name="@($"{srvPrefix}.Engine")">
                                             @foreach (DatabaseEngine engine in Enum.GetValues<DatabaseEngine>())
                                             {
@@ -254,29 +254,29 @@
                                         @{ FieldError($"{srvPrefix}.Engine"); }
                                     </div>
                                     <div>
-                                        <label class="qs-settings-label" for="@srvId-host">HOST</label>
+                                        <label class="qs-settings-label" for="@srvId-host">@await settings.HostAsync()</label>
                                         <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.HostName")" id="@srvId-host" name="@($"{srvPrefix}.HostName")" value="@server.HostName" placeholder="sql01.example.com" />
                                         @{ FieldError($"{srvPrefix}.HostName"); }
                                     </div>
                                     <div>
-                                        <label class="qs-settings-label" for="@srvId-port">PORT</label>
+                                        <label class="qs-settings-label" for="@srvId-port">@await settings.PortAsync()</label>
                                         <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.Port")" id="@srvId-port" name="@($"{srvPrefix}.Port")" value="@server.Port" type="number" min="1" max="65535"
-                                               title="Default ports: SQL Server 1433, ClickHouse 8123 (HTTP) or 8443 (HTTPS), PostgreSQL 5432, MySQL 3306, Oracle 1521" />
+                                               title="@await settings.PortTitleAsync()" />
                                         @{ FieldError($"{srvPrefix}.Port"); }
                                     </div>
                                     <div>
-                                        <label class="qs-settings-label" for="@srvId-user">DEFAULT USER</label>
+                                        <label class="qs-settings-label" for="@srvId-user">@await settings.DefaultUserAsync()</label>
                                         <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.DefaultUserName")" id="@srvId-user" name="@($"{srvPrefix}.DefaultUserName")" value="@server.DefaultUserName" />
                                         @{ FieldError($"{srvPrefix}.DefaultUserName"); }
                                     </div>
                                     <div>
-                                        <label class="qs-settings-label" for="@srvId-pwd">DEFAULT PASSWORD</label>
+                                        <label class="qs-settings-label" for="@srvId-pwd">@await settings.DefaultPasswordAsync()</label>
                                         <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.DefaultPassword")" id="@srvId-pwd" name="@($"{srvPrefix}.DefaultPassword")" type="password" autocomplete="new-password"
-                                               placeholder="@(hasServerPassword ? "•••••• unchanged" : "none")" />
+                                               placeholder="@(hasServerPassword ? await settings.PasswordUnchangedAsync() : await settings.PasswordNoneAsync())" />
                                         <input type="hidden" name="@($"{srvPrefix}.DefaultPasswordToken")" value="@server.DefaultPasswordToken" />
                                         @if (hasServerPassword)
                                         {
-                                            <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@($"{srvPrefix}.ClearDefaultPassword")" value="true" /> clear</label>
+                                            <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@($"{srvPrefix}.ClearDefaultPassword")" value="true" /> @await settings.ClearAsync()</label>
                                         }
                                         <input type="hidden" name="@($"{srvPrefix}.ClearDefaultPassword")" value="false" />
                                         @{ FieldError($"{srvPrefix}.DefaultPassword"); }
@@ -284,15 +284,15 @@
                                 </div>
 
                                 <div class="qs-settings-section-head qs-settings-db-head" id="@srvId-databases">
-                                    <span class="qs-settings-label">DATABASES</span>
+                                    <span class="qs-settings-label">@await settings.DatabasesAsync()</span>
                                     <div class="qs-settings-db-actions">
                                         @* Oracle only (shown by CSS when the ENGINE select is on Oracle): a connection needs a service. *@
                                         <input class="form-control form-control-sm qs-settings-service @InvalidClass($"{srvPrefix}.ServiceName")" name="@($"{srvPrefix}.ServiceName")"
-                                               value="@ServerDatabaseSelection.DefaultServiceName(server)" placeholder="Service, e.g. FREEPDB1" aria-label="Oracle service to browse"
-                                               title="Oracle: service whose schemas Browse lists (as SERVICE/SCHEMA). Not saved." />
+                                               value="@ServerDatabaseSelection.DefaultServiceName(server)" placeholder="@await settings.ServicePlaceholderAsync()" aria-label="@await settings.ServiceAriaAsync()"
+                                               title="@await settings.ServiceTitleAsync()" />
                                         <button type="submit" class="btn btn-secondary btn-sm" formaction="@browseUrl"
-                                                title="List the databases of this server with the credentials above (a typed password is used even before Save)"><i class="bi bi-search"></i> Browse</button>
-                                        <button type="submit" class="btn btn-secondary btn-sm" formaction="@Url.Action("AddDatabase", new { server = s })"><i class="bi bi-plus-lg"></i> Database</button>
+                                                title="@await settings.BrowseTitleAsync()"><i class="bi bi-search"></i> @await settings.BrowseAsync()</button>
+                                        <button type="submit" class="btn btn-secondary btn-sm" formaction="@Url.Action("AddDatabase", new { server = s })"><i class="bi bi-plus-lg"></i> @await settings.DatabaseAsync()</button>
                                     </div>
                                 </div>
                                 @{ FieldError($"{srvPrefix}.ServiceName"); }
@@ -308,27 +308,27 @@
                                         bool credentialsOpen = ErrorFor($"{dbPrefix}.Username") is not null || ErrorFor($"{dbPrefix}.Password") is not null;
                                         string credentialsLabel = hasCustomUser
                                             ? database.Username!
-                                            : hasDbPassword ? "custom password" : "server credentials";
+                                            : hasDbPassword ? await settings.CustomPasswordAsync() : await settings.ServerCredentialsAsync();
 
                                         <div class="qs-settings-db">
                                             <div class="qs-settings-db-row">
-                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Name")" name="@($"{dbPrefix}.Name")" value="@database.Name" placeholder="Database name" aria-label="Database name"
-                                                       title="Oracle: a service name (e.g. FREEPDB1), or SERVICE/SCHEMA to also set the current schema" />
+                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Name")" name="@($"{dbPrefix}.Name")" value="@database.Name" placeholder="@await settings.DatabaseNameAsync()" aria-label="@await settings.DatabaseNameAsync()"
+                                                       title="@await settings.DatabaseNameTitleAsync()" />
                                                 @if (server.Databases.Count > 1)
                                                 {
-                                                    <button type="submit" class="qs-settings-icon-btn qs-settings-remove" title="Remove database" formaction="@Url.Action("RemoveDatabase", new { server = s, database = d })"><i class="bi bi-x-lg"></i></button>
+                                                    <button type="submit" class="qs-settings-icon-btn qs-settings-remove" title="@await settings.RemoveDatabaseAsync()" formaction="@Url.Action("RemoveDatabase", new { server = s, database = d })"><i class="bi bi-x-lg"></i></button>
                                                 }
                                             </div>
                                             @{ FieldError($"{dbPrefix}.Name"); }
                                             <details class="qs-settings-creds" open="@credentialsOpen">
                                                 <summary class="@(hasCustomUser || hasDbPassword ? "custom" : "")"><i class="bi bi-key"></i> @credentialsLabel</summary>
-                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Username")" name="@($"{dbPrefix}.Username")" value="@database.Username" placeholder="User (server default)" aria-label="Database user" />
+                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Username")" name="@($"{dbPrefix}.Username")" value="@database.Username" placeholder="@await settings.UserPlaceholderAsync()" aria-label="@await settings.UserAriaAsync()" />
                                                 @{ FieldError($"{dbPrefix}.Username"); }
-                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Password")" name="@($"{dbPrefix}.Password")" type="password" autocomplete="new-password" aria-label="Database password"
-                                                       placeholder="@(hasDbPassword ? "•••••• unchanged" : "Password (server default)")" />
+                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Password")" name="@($"{dbPrefix}.Password")" type="password" autocomplete="new-password" aria-label="@await settings.PasswordAriaAsync()"
+                                                       placeholder="@(hasDbPassword ? await settings.PasswordUnchangedAsync() : await settings.PasswordPlaceholderAsync())" />
                                                 @if (hasDbPassword)
                                                 {
-                                                    <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@($"{dbPrefix}.ClearPassword")" value="true" /> clear password</label>
+                                                    <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@($"{dbPrefix}.ClearPassword")" value="true" /> @await settings.ClearPasswordAsync()</label>
                                                 }
                                                 <input type="hidden" name="@($"{dbPrefix}.PasswordToken")" value="@database.PasswordToken" />
                                                 <input type="hidden" name="@($"{dbPrefix}.ClearPassword")" value="false" />
@@ -341,7 +341,7 @@
                                 @if (environment.Servers.Count > 1)
                                 {
                                     <div class="qs-settings-server-foot">
-                                        <button type="submit" class="btn btn-secondary btn-sm qs-settings-remove" formaction="@Url.Action("RemoveServer", new { server = s })"><i class="bi bi-trash"></i> Remove server</button>
+                                        <button type="submit" class="btn btn-secondary btn-sm qs-settings-remove" formaction="@Url.Action("RemoveServer", new { server = s })"><i class="bi bi-trash"></i> @await settings.RemoveServerAsync()</button>
                                     </div>
                                 }
                             </div>
@@ -351,7 +351,7 @@
                     {
                         ServerBrowse browse = Model.Browse;
                         ServerForm browsed = environment.Servers[browse.ServerIndex];
-                        string browsedTitle = string.IsNullOrWhiteSpace(browsed.HostName) ? "New server" : $"{browsed.HostName}:{browsed.Port}";
+                        string browsedTitle = string.IsNullOrWhiteSpace(browsed.HostName) ? await settings.NewServerAsync() : $"{browsed.HostName}:{browsed.Port}";
                         int addable = browse.Databases.Count(b => !b.IsConfigured);
                         string? addSelectedAction = Url.Action("AddDatabases", new { server = browse.ServerIndex });
                         string addSelectedUrl = $"{addSelectedAction}#srv-{browse.ServerIndex}-databases";
@@ -361,26 +361,26 @@
                             <div class="modal-dialog modal-dialog-scrollable">
                                 <div class="modal-content">
                                     <div class="modal-header">
-                                        <h5 class="modal-title" id="browseDatabasesModalLabel">DATABASES ON @browsedTitle</h5>
-                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                        <h5 class="modal-title" id="browseDatabasesModalLabel">@await settings.DatabasesOnAsync(server: browsedTitle)</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
                                     </div>
                                     <div class="modal-body">
                                         @if (browse.ErrorMessage is not null)
                                         {
-                                            <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> Could not list the databases: @browse.ErrorMessage</div>
+                                            <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> @await settings.BrowseFailedAsync(error: browse.ErrorMessage)</div>
                                         }
                                         else if (browse.Databases.Count == 0)
                                         {
-                                            <div class="qs-settings-browse-summary">No user database found on this server.</div>
+                                            <div class="qs-settings-browse-summary">@await settings.NoUserDatabaseAsync()</div>
                                         }
                                         else
                                         {
                                             <div class="qs-settings-browse-filter">
                                                 <i class="bi bi-search"></i>
-                                                <input class="form-control form-control-sm" type="search" id="browseDatabasesFilter" placeholder="Filter databases" aria-label="Filter databases" autocomplete="off" />
+                                                <input class="form-control form-control-sm" type="search" id="browseDatabasesFilter" placeholder="@await settings.FilterDatabasesAsync()" aria-label="@await settings.FilterDatabasesAsync()" autocomplete="off" />
                                             </div>
                                             <div class="qs-settings-browse-summary">
-                                                @("database".ToQuantity(browse.Databases.Count)) · @(addable == 0 ? "all already added" : $"{addable} not added yet")
+                                                @await settings.DatabaseCountAsync(browse.Databases.Count) · @(addable == 0 ? await settings.AllAddedAsync() : await settings.NotAddedYetAsync(addable))
                                             </div>
                                             <div class="qs-settings-browse-list">
                                                 @foreach (BrowsedDatabase found in browse.Databases)
@@ -390,19 +390,19 @@
                                                         <span class="qs-settings-browse-name">@found.Name</span>
                                                         @if (found.IsConfigured)
                                                         {
-                                                            <span class="qs-settings-browse-tag">already added</span>
+                                                            <span class="qs-settings-browse-tag">@await settings.AlreadyAddedAsync()</span>
                                                         }
                                                     </label>
                                                 }
                                             </div>
-                                            <div class="qs-settings-browse-summary" id="browseDatabasesNoMatch" hidden>No database matches the filter.</div>
+                                            <div class="qs-settings-browse-summary" id="browseDatabasesNoMatch" hidden>@await settings.NoFilterMatchAsync()</div>
                                         }
                                     </div>
                                     <div class="modal-footer">
-                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CloseAsync()</button>
                                         @if (addable > 0)
                                         {
-                                            <button type="submit" class="btn btn-primary" formaction="@addSelectedUrl"><i class="bi bi-plus-lg"></i> Add selected</button>
+                                            <button type="submit" class="btn btn-primary" formaction="@addSelectedUrl"><i class="bi bi-plus-lg"></i> @await settings.AddSelectedAsync()</button>
                                         }
                                     </div>
                                 </div>
@@ -420,15 +420,15 @@
                                 <input type="hidden" name="originalName" value="@editor.OriginalName" />
                                 <input type="hidden" name="q" value="@Model.Filter" />
                                 <div class="modal-header">
-                                    <h5 class="modal-title" id="deleteEnvironmentModalLabel">DELETE ENVIRONMENT</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    <h5 class="modal-title" id="deleteEnvironmentModalLabel">@await settings.DeleteEnvironmentTitleAsync()</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
                                 </div>
                                 <div class="modal-body">
-                                    Delete <strong>@editor.OriginalName</strong> from group <strong>@editor.OriginalGroup</strong>, with its @("server".ToQuantity(environment.Servers.Count))? This cannot be undone.
+                                    @await settings.DeleteEnvironmentPromptAsync(environment: editor.OriginalName ?? "", group: editor.OriginalGroup ?? "", servers: await settings.ServerCountAsync(environment.Servers.Count))
                                 </div>
                                 <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="submit" class="btn btn-danger">Delete</button>
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
+                                    <button type="submit" class="btn btn-danger">@await common.DeleteAsync()</button>
                                 </div>
                             </form>
                         </div>

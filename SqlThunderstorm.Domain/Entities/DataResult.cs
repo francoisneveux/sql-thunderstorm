@@ -6,7 +6,7 @@
 
         public required IReadOnlyList<ResultTable> Tables { get; init; }
 
-        public int? RecordsAffected { get; init; }
+        public required int? RecordsAffected { get; init; }
 
         public required TimeSpan Duration { get; init; }
 

@@ -1,8 +1,8 @@
-using System.Diagnostics;
 using Npgsql;
 using NpgsqlTypes;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Domain.Services;
+using System.Diagnostics;
 
 namespace SqlThunderstorm.Infrastructure.PostgreSql.Service
 {

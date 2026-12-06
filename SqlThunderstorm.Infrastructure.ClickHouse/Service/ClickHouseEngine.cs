@@ -1,8 +1,8 @@
-using System.Diagnostics;
 using ClickHouse.Driver.ADO;
 using ClickHouse.Driver.ADO.Readers;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Domain.Services;
+using System.Diagnostics;
 
 namespace SqlThunderstorm.Infrastructure.ClickHouse.Service
 {

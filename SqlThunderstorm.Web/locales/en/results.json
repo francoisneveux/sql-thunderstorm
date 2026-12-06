@@ -1,0 +1,29 @@
+{
+  "grouped": "GROUPED",
+  "detail": "DETAIL",
+  "copy": "COPY",
+  "copyTitle": "Copy to clipboard (pastes as table in Excel, Outlook, Teams)",
+  "awaitingExecution": "Awaiting execution",
+  "rowsAffected_one": "{{count}} row affected",
+  "rowsAffected_other": "{{count}} rows affected",
+  "client": {
+    "slowestDatabase": "Slowest database: {{duration}}",
+    "resultSet": "RESULT {{number}}",
+    "noRows": "No rows returned",
+    "running": "running…",
+    "summary": "{{rows}} from {{targets}}",
+    "summaryRunning": "{{running}} running",
+    "statusRunning": "RUNNING",
+    "statusSuccess": "SUCCESS",
+    "statusFailed": "FAILED",
+    "table": "Table {{number}}",
+    "executionTime": "Execution time",
+    "copied": "COPIED ({{rows}})",
+    "clipboardFailed": "Unable to copy to clipboard: {{reason}}",
+    "awaitingExecution": "Awaiting execution",
+    "rowNoun_one": "row",
+    "rowNoun_other": "rows",
+    "targetNoun_one": "target",
+    "targetNoun_other": "targets"
+  }
+}

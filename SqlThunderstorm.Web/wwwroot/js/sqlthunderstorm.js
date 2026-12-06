@@ -28,9 +28,50 @@ function showInfo(message) {
     modal.show();
 }
 
-// "1 row", "3 rows": count + noun in the right number (server side, use Humanizer's ToQuantity)
-function quantity(count, singular, plural = `${singular}s`) {
-    return `${count} ${count === 1 ? singular : plural}`;
+// ── Texts ────────────────────────────────────────────────────
+// This file holds no user-visible text: each page renders the "client" node of its translation file
+// (locales/<language>/<page>.json, i18n.Home().Client.ToObject()) as <script type="application/json" data-role="i18n">,
+// in the language of the page. message() fills its {{placeholders}}; nouns have a _one and an _other form.
+let clientTextCache = null;
+
+function clientTexts() {
+    if (!clientTextCache) {
+        clientTextCache = {};
+        document.querySelectorAll('[data-role="i18n"]').forEach(element => Object.assign(clientTextCache, JSON.parse(element.textContent)));
+    }
+    return clientTextCache;
+}
+
+// message('fileExists', { file: 'a.sql' }): the text "fileExists" with {{file}} replaced
+function message(name, values = {}) {
+    let text = clientTexts()[name] ?? name;
+    for (const [key, value] of Object.entries(values)) {
+        text = text.split(`{{${key}}}`).join(String(value));
+    }
+    return text;
+}
+
+// quantity(3, 'rowNoun') → "3 rows": count + the form of the noun for the CLDR plural category of the count in the
+// page language (rowNoun_one, rowNoun_many: "1000000 de lignes" in French…), like i18next; rowNoun_other otherwise
+function quantity(count, noun) {
+    const texts = clientTexts();
+    const category = new Intl.PluralRules(document.documentElement.lang).select(count);
+    return `${count} ${texts[`${noun}_${category}`] ?? texts[`${noun}_other`] ?? noun}`;
+}
+
+// URL rendered on <body> by the server, with the language prefix (data-home-url, data-execution-url)
+function clientUrl(name) {
+    return document.body.dataset[name] ?? '/';
+}
+
+// Language menu (_Layout): the choice is kept in localStorage, then the link opens the page in that language.
+// The _Layout head script redirects every page to the saved language (URL prefix /en, /fr).
+function initLanguageMenu() {
+    document.querySelectorAll('[data-role="language-option"]').forEach(link => {
+        link.addEventListener('click', () => {
+            try { localStorage.setItem('sqlthunderstorm.lang', link.dataset.lang); } catch (e) { /* storage unavailable */ }
+        });
+    });
 }
 
 // localStorage file store
@@ -178,13 +219,14 @@ function switchTab(name) {
 // Initialize the application
 document.addEventListener('DOMContentLoaded', function () {
     initTheme();
+    initLanguageMenu();
     restoredSession = takeRestoredSession();
     loadFiles();
     applyRestoredSelection();
     initHistory();
     initBrowseDatabases();
     initPanelResizers();
-    switchTab('file');
+    switchTab('fileNoun');
 
     if (window.aspnetValidation) {
         const v = new aspnetValidation.ValidationService();
@@ -354,7 +396,7 @@ function renderEditorTabs() {
 
 function updateCurrentFileDisplay(filename) {
     if (filename) {
-        switchTab('file');
+        switchTab('fileNoun');
     } else {
         switchTab('results');
     }
@@ -387,11 +429,11 @@ function createFile() {
 function confirmCreateFile() {
     const filename = document.getElementById('newFileName').value.trim();
     if (!filename) {
-        showError('Please enter a filename');
+        showError(message('filenameRequired'));
         return;
     }
     if (!isValidFilename(filename)) {
-        showError('Filename must end with .sql and contain only letters, digits, dash or underscore');
+        showError(message('filenameInvalid'));
         return;
     }
 
@@ -402,7 +444,7 @@ function confirmCreateFile() {
     modal.hide();
 
     if (duplicate) {
-        showError(`File ${filename} already exists`);
+        showError(message('fileExists', { file: filename }));
         return;
     }
 
@@ -416,7 +458,7 @@ function confirmCreateFile() {
 
 function deleteFile(filename) {
     fileToDeleteName = filename;
-    document.getElementById('fileToDelete').textContent = filename;
+    document.getElementById('deletePrompt').textContent = message('deletePrompt', { file: filename });
     const modal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
     modal.show();
 }
@@ -444,7 +486,7 @@ function confirmDeleteFile() {
 function clearAllFiles() {
     const count = loadFileStore().order.length;
     if (count === 0) return;
-    document.getElementById('clearAllCount').textContent = quantity(count, 'SQL script');
+    document.getElementById('clearAllPrompt').textContent = message('clearAllPrompt', { scripts: quantity(count, 'sqlScriptNoun') });
     bootstrap.Modal.getOrCreateInstance(document.getElementById('clearAllConfirmModal')).show();
 }
 
@@ -474,14 +516,14 @@ async function confirmImport() {
     if (source === 'url') {
         const url = document.getElementById('importUrlInput').value.trim();
         if (!/^https?:\/\/\S+$/i.test(url)) {
-            showError('Please enter an http or https URL');
+            showError(message('importUrlInvalid'));
             return;
         }
         request = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, rootOnly }) };
     } else {
         const files = document.getElementById('importFileInput').files;
         if (!files || files.length === 0) {
-            showError('Please choose at least one .sql, .zip or .7z file');
+            showError(message('importNoFile'));
             return;
         }
         const form = new FormData();
@@ -493,6 +535,8 @@ async function confirmImport() {
     const button = document.getElementById('confirmImportButton');
     button.disabled = true;
     try {
+        // The API has no language prefix: the page language goes in Accept-Language (errors are translated)
+        request.headers = { ...(request.headers ?? {}), 'Accept-Language': document.documentElement.lang };
         const response = await fetch(`/api/scriptimport/${source === 'url' ? 'url' : 'files'}`, request);
         const payload = await response.json().catch(() => null);
         if (!response.ok) {
@@ -502,7 +546,7 @@ async function confirmImport() {
         bootstrap.Modal.getInstance(document.getElementById('importModal'))?.hide();
         storeImportedScripts(payload.scripts, payload.skipped);
     } catch (error) {
-        showError(`Import failed: ${error.message}`);
+        showError(message('importFailed', { reason: error.message }));
     } finally {
         button.disabled = false;
     }
@@ -510,7 +554,7 @@ async function confirmImport() {
 
 function importErrorMessage(status, payload) {
     const validation = payload?.errors ? Object.values(payload.errors).flat().join(' ') : null;
-    return payload?.detail || validation || payload?.title || `Import failed (HTTP ${status})`;
+    return payload?.detail || validation || payload?.title || message('importFailedHttp', { status });
 }
 
 function storeImportedScripts(scripts, skipped) {
@@ -526,7 +570,7 @@ function storeImportedScripts(scripts, skipped) {
     try {
         saveFileStore(store);
     } catch (error) {
-        showError(`The scripts do not fit in the browser storage: ${error.message}`);
+        showError(message('storageFull', { reason: error.message }));
         return;
     }
 
@@ -542,9 +586,9 @@ function storeImportedScripts(scripts, skipped) {
         openFile(scripts[0].name);
     }
 
-    const imported = `${quantity(scripts.length, 'script')} imported.`;
+    const imported = message('imported', { scripts: quantity(scripts.length, 'scriptNoun') });
     if (skipped.length > 0) {
-        showInfo(`${imported} Skipped (not .sql, .zip or .7z): ${skipped.join(', ')}`);
+        showInfo(`${imported} ${message('importSkipped', { files: skipped.join(', ') })}`);
     } else if (scripts.length > 1) {
         showSuccess(imported);
     }
@@ -625,7 +669,7 @@ function renderResultTabs() {
     tabsEl.innerHTML = files.map(f => {
         const durations = lastResultsByFile[f].map(r => r.durationMs).filter(d => typeof d === 'number');
         const maxMs = durations.length > 0 ? Math.max(...durations) : undefined;
-        return `<button class="qs-tab${activeResultFile === f ? ' active' : ''}" data-result-file="${escapeHtml(f)}" onclick="switchResultFile(this.dataset.resultFile)" title="Slowest database: ${formatDuration(maxMs)}">${escapeHtml(f)} <span class="qs-tab-duration">${formatDuration(maxMs)}</span></button>`;
+        return `<button class="qs-tab${activeResultFile === f ? ' active' : ''}" data-result-file="${escapeHtml(f)}" onclick="switchResultFile(this.dataset.resultFile)" title="${escapeHtml(message('slowestDatabase', { duration: formatDuration(maxMs) }))}">${escapeHtml(f)} <span class="qs-tab-duration">${formatDuration(maxMs)}</span></button>`;
     }).join('');
 }
 
@@ -648,7 +692,7 @@ function renderResultSetTabs(results) {
     const buttons = [];
     for (let i = 0; i < count; i++) {
         const rowCount = results.reduce((sum, r) => sum + (r.tables[i]?.rows.length ?? 0), 0);
-        buttons.push(`<button class="qs-tab${activeResultSet === i ? ' active' : ''}" data-result-set="${i}" onclick="switchResultSet(Number(this.dataset.resultSet))">RESULT ${i + 1} <span class="qs-tab-duration">${quantity(rowCount, 'row')}</span></button>`);
+        buttons.push(`<button class="qs-tab${activeResultSet === i ? ' active' : ''}" data-result-set="${i}" onclick="switchResultSet(Number(this.dataset.resultSet))">${escapeHtml(message('resultSet', { number: i + 1 }))} <span class="qs-tab-duration">${quantity(rowCount, 'rowNoun')}</span></button>`);
     }
     tabsEl.innerHTML = buttons.join('');
 }
@@ -681,7 +725,7 @@ function renderResults(results) {
         container.innerHTML = `
             <div class="qs-empty-state">
                 <span class="qs-empty-icon bi bi-caret-right-fill"></span>
-                <span>Awaiting execution</span>
+                <span>${escapeHtml(message('awaitingExecution'))}</span>
             </div>`;
         return;
     }
@@ -759,7 +803,7 @@ function renderGrouped(container, results, pending = []) {
         container.innerHTML = `
             <div class="qs-empty-state">
                 <span class="qs-empty-icon bi bi-caret-right-fill"></span>
-                <span>No rows returned</span>
+                <span>${escapeHtml(message('noRows'))}</span>
             </div>`;
         return;
     }
@@ -777,7 +821,7 @@ function renderGrouped(container, results, pending = []) {
                 return `<td>${escapeHtml(String(row[c] ?? ''))}</td>`;
             }
             if (row.__status === 'running') {
-                return c === 'duration_ms' ? '<td class="qs-cell-duration">running…</td>' : '<td></td>';
+                return c === 'duration_ms' ? `<td class="qs-cell-duration">${escapeHtml(message('running'))}</td>` : '<td></td>';
             }
             if (c === 'duration_ms') {
                 return `<td class="qs-cell-duration">${formatDuration(row[c])}</td>`;
@@ -797,7 +841,7 @@ function renderGrouped(container, results, pending = []) {
                 <tbody>${tbody}</tbody>
             </table>
         </div>
-        <div class="qs-result-summary">${quantity(dataRows.length, 'row')} from ${quantity(results.length, 'target')}${pending.length > 0 ? ` &middot; ${pending.length} running` : ''}</div>`;
+        <div class="qs-result-summary">${escapeHtml(message('summary', { rows: quantity(dataRows.length, 'rowNoun'), targets: quantity(results.length, 'targetNoun') }))}${pending.length > 0 ? ` &middot; ${escapeHtml(message('summaryRunning', { running: pending.length }))}` : ''}</div>`;
 }
 
 function renderIndividual(container, results, pending = []) {
@@ -811,15 +855,16 @@ function renderIndividual(container, results, pending = []) {
                     <span class="qs-result-sep">/</span>
                     <span class="qs-result-db">${escapeHtml(t.database)}</span>
                     <div class="qs-spacer"></div>
-                    <span class="qs-result-status" style="color:var(--warning)">RUNNING</span>
+                    <span class="qs-result-status" style="color:var(--warning)">${escapeHtml(message('statusRunning'))}</span>
                 </div>
             </div>`).join('');
 
     container.innerHTML = pendingHtml + results.map(result => {
         const hasMessage = result.message && result.tables.length === 0;
         const isAffected = hasMessage && !result.isError;
-        const statusLabel = hasMessage ? (isAffected ? 'SUCCESS' : 'FAILED') : 'SUCCESS';
-        const dotColor = statusLabel === 'FAILED' ? 'var(--error)' : 'var(--success)';
+        const failed = hasMessage && !isAffected;
+        const statusLabel = message(failed ? 'statusFailed' : 'statusSuccess');
+        const dotColor = failed ? 'var(--error)' : 'var(--success)';
 
         let tablesHtml = '';
         for (let i = 0; i < result.tables.length; i++) {
@@ -834,7 +879,7 @@ function renderIndividual(container, results, pending = []) {
                 return `<tr>${cells}</tr>`;
             }).join('');
             tablesHtml += `
-                <div class="qs-result-table-label">Table ${i + 1} &middot; ${quantity(table.rows.length, 'row')}</div>
+                <div class="qs-result-table-label">${escapeHtml(message('table', { number: i + 1 }))} &middot; ${escapeHtml(quantity(table.rows.length, 'rowNoun'))}</div>
                 <div class="qs-result-table-wrap">
                     <table class="qs-result-table">
                         <thead><tr>${thead}</tr></thead>
@@ -857,8 +902,8 @@ function renderIndividual(container, results, pending = []) {
                     <span class="qs-result-sep">/</span>
                     <span class="qs-result-db">${escapeHtml(result.database)}</span>
                     <div class="qs-spacer"></div>
-                    <span class="qs-result-duration" title="Execution time">${formatDuration(result.durationMs)}</span>
-                    <span class="qs-result-status" style="color:${dotColor}">${statusLabel}</span>
+                    <span class="qs-result-duration" title="${escapeHtml(message('executionTime'))}">${formatDuration(result.durationMs)}</span>
+                    <span class="qs-result-status" style="color:${dotColor}">${escapeHtml(statusLabel)}</span>
                 </div>
                 ${msgHtml}
                 ${tablesHtml}
@@ -984,10 +1029,10 @@ async function copyResults() {
         }
         const button = document.getElementById('copyResultsButton');
         const original = button.innerHTML;
-        button.textContent = `COPIED (${data.rows.length})`;
+        button.textContent = message('copied', { rows: data.rows.length });
         setTimeout(() => { button.innerHTML = original; }, 1500);
     } catch (err) {
-        showError(`Unable to copy to clipboard: ${err.message}`);
+        showError(message('clipboardFailed', { reason: err.message }));
     }
 }
 
@@ -1000,7 +1045,8 @@ async function getSignalRConnection() {
         return signalrConnection;
     }
     signalrConnection = new signalR.HubConnectionBuilder()
-        .withUrl('/hubs/query')
+        // The hub has no language prefix: ?culture= carries the page language (its error messages are translated)
+        .withUrl(`/hubs/query?culture=${encodeURIComponent(document.documentElement.lang)}`)
         .withAutomaticReconnect()
         .build();
     await signalrConnection.start();
@@ -1046,7 +1092,7 @@ function collectQueriesToExecute() {
     );
 
     if (selectedSet.size === 0) {
-        showInfo('Please select at least one file to execute');
+        showInfo(message('selectFile'));
         return null;
     }
 
@@ -1056,7 +1102,7 @@ function collectQueriesToExecute() {
         .filter(f => f.query.trim() !== '');
 
     if (queries.length === 0) {
-        showInfo('Selected files are empty');
+        showInfo(message('filesEmpty'));
         return null;
     }
 
@@ -1069,7 +1115,7 @@ function setExecutingState(executing) {
     const btn = document.getElementById('execute-btn');
     const label = document.getElementById('execute-label');
     if (btn) btn.classList.toggle('is-stopping', executing);
-    if (label) label.textContent = executing ? 'Stop' : 'Execute';
+    if (label) label.textContent = message(executing ? 'stop' : 'execute');
 
 }
 
@@ -1094,7 +1140,7 @@ async function executeQuery(group, selectedEnvironments, queries) {
         container.innerHTML = `
             <div class="qs-empty-state">
                 <span class="qs-icon-spin bi bi-arrow-repeat" style="font-size:20px;color:var(--accent)"></span>
-                <span>Executing ${quantity(queries.length, 'file')}...</span>
+                <span>${escapeHtml(message('executing', { files: quantity(queries.length, 'fileNoun') }))}</span>
             </div>`;
     }
 
@@ -1147,7 +1193,7 @@ async function executeQuery(group, selectedEnvironments, queries) {
 
     } catch (error) {
         console.error('Error executing query:', error);
-        showError('Error executing query: ' + error.message);
+        showError(message('executeFailed', { reason: error.message }));
     } finally {
         setExecutingState(false);
         runningFile = null;
@@ -1227,7 +1273,8 @@ function initHistory() {
     const purgeDays = document.querySelector('[data-role="purge-days"]');
     const purgeDaysUnit = document.querySelector('[data-role="purge-days-unit"]');
     purgeDays?.addEventListener('input', () => {
-        purgeDaysUnit.textContent = Number(purgeDays.value) === 1 ? 'day' : 'days';
+        // The noun alone: quantity() gives "<count> <noun>"
+        purgeDaysUnit.textContent = quantity(Number(purgeDays.value), 'dayNoun').replace(/^\S+\s/, '');
     });
     document.querySelectorAll('[data-role="purge-scope"]').forEach(radio => {
         radio.addEventListener('change', () => {
@@ -1271,8 +1318,10 @@ function requestHistoryRestore(source) {
         applyHistoryRestore();
         return;
     }
-    document.getElementById('restoreCurrentCount').textContent = quantity(current, 'script');
-    document.getElementById('restoreNewCount').textContent = quantity(pendingRestore.files.length, 'script');
+    document.getElementById('restorePrompt').textContent = message('restorePrompt', {
+        current: quantity(current, 'scriptNoun'),
+        next: quantity(pendingRestore.files.length, 'scriptNoun')
+    });
     bootstrap.Modal.getOrCreateInstance(document.getElementById('restoreConfirmModal')).show();
 }
 
@@ -1290,7 +1339,7 @@ function applyHistoryRestore() {
         environments: pendingRestore.environments
     }));
     pendingRestore = null;
-    window.location.href = '/';
+    window.location.href = clientUrl('homeUrl');
 }
 
 // Home: read (once) what a restore left in sessionStorage
@@ -1326,9 +1375,9 @@ async function loadHistoryExecution(id, url, push) {
 
     detail.classList.add('is-loading');
     try {
-        const response = await fetch(`/History/Execution?id=${encodeURIComponent(id)}`);
+        const response = await fetch(`${clientUrl('executionUrl')}?id=${encodeURIComponent(id)}`);
         if (!response.ok) {
-            showError(response.status === 404 ? 'This execution no longer exists (expired or purged).' : `Unable to load the execution (HTTP ${response.status}).`);
+            showError(response.status === 404 ? message('executionGone') : message('executionLoadFailedHttp', { status: response.status }));
             return;
         }
         detail.innerHTML = await response.text();
@@ -1339,7 +1388,7 @@ async function loadHistoryExecution(id, url, push) {
         });
         showHistoryResults();
     } catch (error) {
-        showError(`Unable to load the execution: ${error.message}`);
+        showError(message('executionLoadFailed', { reason: error.message }));
     } finally {
         detail.classList.remove('is-loading');
     }

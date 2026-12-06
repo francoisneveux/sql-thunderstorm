@@ -1,0 +1,13 @@
+{
+  "title": "Licences",
+  "project": "SQL Thunderstorm",
+  "about": "SQL Thunderstorm est un logiciel libre, distribué sous la licence Apache, version 2.0.",
+  "copyright": "Copyright 2026 François NEVEUX",
+  "sourceCode": "Code source sur GitHub",
+  "projectLicense": "Licence de SQL Thunderstorm (Apache License 2.0)",
+  "libraries": "Bibliothèques tierces",
+  "library": "Bibliothèque",
+  "version": "Version",
+  "license": "Licence",
+  "licenseTexts": "Textes des licences tierces"
+}

@@ -7,15 +7,27 @@
     <UserSecretsId>ceadd66f-8713-4e8d-91b3-6ca0d4e55cbc</UserSecretsId>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
     <DockerComposeProjectPath>..\sqlthunderstorm.dcproj</DockerComposeProjectPath>
+    <!-- Translations are checked at build time by I18Next.Net.Generators: a key missing in a language, an unknown
+         placeholder or an invalid file fails the build (locales/<language>/<page>.json, English is the source). -->
+    <WarningsAsErrors>$(WarningsAsErrors);I18N001;I18N002;I18N003;I18N004;I18N005;I18N010</WarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Humanizer" Version="3.0.10" />
+    <PackageReference Include="I18Next.Net" Version="2.0.0" />
+    <PackageReference Include="I18Next.Net.Extensions" Version="2.0.0" />
+    <PackageReference Include="I18Next.Net.Generators" Version="2.0.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.15" />
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.23.0" />
     <PackageReference Include="Serilog.AspNetCore" Version="11.0.0" />
     <PackageReference Include="Serilog.Settings.Configuration" Version="11.0.0" />
     <PackageReference Include="SharpCompress" Version="0.50.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Read by the generator at build time (typed keys) and by JsonFileBackend at run time -->
+    <AdditionalFiles Include="locales/**/*.json" />
+    <Content Update="locales/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

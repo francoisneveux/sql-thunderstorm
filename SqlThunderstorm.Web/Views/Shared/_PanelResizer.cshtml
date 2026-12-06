@@ -2,5 +2,5 @@
 @* Drag (or arrow keys) to resize the panel before this handle, double-click to reset (initPanelResizers in
    sqlthunderstorm.js). The saved width is applied before the first paint by the _Layout head script. *@
 <div class="qs-panel-resizer" data-role="panel-resizer" data-panel="@Model.Name"
-     role="separator" aria-orientation="vertical" aria-controls="@Model.Name-panel" aria-label="Resize the @Model.Label"
-     title="Drag to resize, double-click to reset" tabindex="0"></div>
+     role="separator" aria-orientation="vertical" aria-controls="@Model.Name-panel" aria-label="@await I18N.Common().Panel.ResizeAsync(panel: Model.Label)"
+     title="@await I18N.Common().Panel.ResizeHintAsync()" tabindex="0"></div>

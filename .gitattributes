@@ -1,2 +1,5 @@
-# Shell scripts run in Linux containers: a CRLF checkout (Windows, core.autocrlf) breaks their shebang
+# Text files are checked out with CRLF on every machine (Windows or not, whatever core.autocrlf); git stores LF
+* text=auto eol=crlf
+
+# Shell scripts run in Linux containers: a CRLF checkout breaks their shebang
 *.sh text eol=lf

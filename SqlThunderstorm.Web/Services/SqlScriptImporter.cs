@@ -1,14 +1,16 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Sockets;
-using System.Text;
-using System.Text.RegularExpressions;
-using SqlThunderstorm.Web.Models.ScriptImport;
+using I18Next.Net;
 using SharpCompress.Archives;
 using SharpCompress.Archives.SevenZip;
 using SharpCompress.Archives.Zip;
 using SharpCompress.Common;
 using SharpCompress.Readers;
+using SqlThunderstorm.Web.Localization;
+using SqlThunderstorm.Web.Models.ScriptImport;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SqlThunderstorm.Web.Services
 {
@@ -17,8 +19,13 @@ namespace SqlThunderstorm.Web.Services
     /// or .7z gives its .sql entries (all of them, or only those at the root of the archive). The scripts are
     /// returned to the browser, which stores them in localStorage: nothing is kept on the server.
     /// </summary>
-    public sealed partial class SqlScriptImporter(IHttpClientFactory httpClientFactory)
+    public sealed partial class SqlScriptImporter(IHttpClientFactory httpClientFactory, II18Next i18N)
     {
+        /// <summary>Error messages, in the language of the current request.</summary>
+        private Translations.HomeNamespace.ImportErrorsGroup Text => i18N.Home().ImportErrors;
+
+        private static long MaxMegabytes => MaxBytes / 1024 / 1024;
+
         public const string HttpClientName = "script-import";
 
         /// <summary>Largest file (local or downloaded) and largest total of extracted scripts.</summary>
@@ -28,7 +35,7 @@ namespace SqlThunderstorm.Web.Services
 
         public async Task<ScriptImportResult> FromFilesAsync(IReadOnlyList<IFormFile> files, bool rootOnly, CancellationToken cancellationToken)
         {
-            ScriptCollector collector = new(rootOnly);
+            ScriptCollector collector = new(rootOnly, Text);
             List<string> skipped = [];
 
             foreach (IFormFile file in files)
@@ -36,7 +43,7 @@ namespace SqlThunderstorm.Web.Services
                 string fileName = Path.GetFileName(file.FileName);
                 if (file.Length > MaxBytes)
                 {
-                    throw new ScriptImportException($"{fileName} is larger than {MaxBytes / 1024 / 1024} MB");
+                    throw new ScriptImportException(await Text.FileTooLargeAsync(file: fileName, megabytes: MaxMegabytes));
                 }
 
                 await using Stream stream = file.OpenReadStream();
@@ -69,13 +76,13 @@ namespace SqlThunderstorm.Web.Services
         {
             if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             {
-                throw new ScriptImportException("The URL must be an absolute http or https URL");
+                throw new ScriptImportException(await Text.UrlInvalidAsync());
             }
 
             DownloadedFile download = await DownloadAsync(uri, cancellationToken);
             using MemoryStream buffer = download.Content;
             string fileName = download.FileName;
-            ScriptCollector collector = new(rootOnly);
+            ScriptCollector collector = new(rootOnly, Text);
 
             if (IsZip(buffer))
             {
@@ -87,7 +94,7 @@ namespace SqlThunderstorm.Web.Services
             }
             else if (download.MediaType is "text/html" or "application/xhtml+xml")
             {
-                throw new ScriptImportException("The URL returned an HTML page, not a .sql, .zip or .7z file (use the URL of the raw file)");
+                throw new ScriptImportException(await Text.HtmlPageAsync());
             }
             else
             {
@@ -115,11 +122,11 @@ namespace SqlThunderstorm.Web.Services
                 using HttpResponseMessage response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new ScriptImportException($"The URL returned HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
+                    throw new ScriptImportException(await Text.HttpErrorAsync(status: (int)response.StatusCode, reason: response.ReasonPhrase ?? ""));
                 }
                 if (response.Content.Headers.ContentLength > MaxBytes)
                 {
-                    throw new ScriptImportException($"The file is larger than {MaxBytes / 1024 / 1024} MB");
+                    throw new ScriptImportException(await Text.DownloadTooLargeAsync(megabytes: MaxMegabytes));
                 }
 
                 await using (Stream body = await response.Content.ReadAsStreamAsync(cancellationToken))
@@ -132,17 +139,17 @@ namespace SqlThunderstorm.Web.Services
             }
             catch (HttpRequestException exception)
             {
-                // ConnectAsync refuses link-local addresses with a ScriptImportException wrapped by HttpClient
-                string reason = exception.InnerException is ScriptImportException blocked ? blocked.Message : exception.Message;
-                throw new ScriptImportException($"Unable to download the file: {reason}", exception);
+                // ConnectAsync refuses link-local addresses with a BlockedHostException wrapped by HttpClient
+                string reason = exception.InnerException is BlockedHostException blocked ? await Text.UnreachableAsync(host: blocked.Host) : exception.Message;
+                throw new ScriptImportException(await Text.DownloadFailedAsync(reason: reason), exception);
             }
             catch (IOException exception)
             {
-                throw new ScriptImportException($"Unable to download the file: {exception.Message}", exception);
+                throw new ScriptImportException(await Text.DownloadFailedAsync(reason: exception.Message), exception);
             }
             catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new ScriptImportException("The download timed out", exception);
+                throw new ScriptImportException(await Text.TimedOutAsync(), exception);
             }
             finally
             {
@@ -157,6 +164,12 @@ namespace SqlThunderstorm.Web.Services
 
         private sealed record DownloadedFile(MemoryStream Content, string FileName, string? MediaType);
 
+        /// <summary>Refused address, thrown by <see cref="ConnectAsync"/> (no request there): translated by <see cref="DownloadAsync"/>.</summary>
+        public sealed class BlockedHostException(string host) : Exception(host)
+        {
+            public string Host { get; } = host;
+        }
+
         /// <summary>
         /// Connects the download client, refusing link-local addresses (169.254.0.0/16, fe80::/10) after DNS
         /// resolution and on every redirection: they host cloud metadata services (credentials).
@@ -167,7 +180,7 @@ namespace SqlThunderstorm.Web.Services
             IPAddress[] allowed = addresses.Where(address => !IsBlocked(address)).ToArray();
             if (allowed.Length == 0)
             {
-                throw new ScriptImportException($"{context.DnsEndPoint.Host} cannot be reached from SQL Thunderstorm");
+                throw new BlockedHostException(context.DnsEndPoint.Host);
             }
 
             Socket socket = new(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
@@ -215,7 +228,7 @@ namespace SqlThunderstorm.Web.Services
             return string.IsNullOrWhiteSpace(name) ? "script.sql" : name;
         }
 
-        private static async Task CopyCappedAsync(Stream source, Stream destination, CancellationToken cancellationToken)
+        private async Task CopyCappedAsync(Stream source, Stream destination, CancellationToken cancellationToken)
         {
             byte[] chunk = new byte[81920];
             long total = 0;
@@ -225,7 +238,7 @@ namespace SqlThunderstorm.Web.Services
                 total += read;
                 if (total > MaxBytes)
                 {
-                    throw new ScriptImportException($"The file is larger than {MaxBytes / 1024 / 1024} MB");
+                    throw new ScriptImportException(await Text.DownloadTooLargeAsync(megabytes: MaxMegabytes));
                 }
                 await destination.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
             }
@@ -247,7 +260,7 @@ namespace SqlThunderstorm.Web.Services
         private static partial Regex InvalidFileNameChars();
 
         /// <summary>Names the scripts like the editor expects (letters, digits, <c>_ . -</c>, <c>.sql</c>) and enforces the limits.</summary>
-        private sealed class ScriptCollector(bool rootOnly)
+        private sealed class ScriptCollector(bool rootOnly, Translations.HomeNamespace.ImportErrorsGroup messages)
         {
             private readonly List<ImportedScript> _scripts = [];
             private readonly HashSet<string> _names = new(StringComparer.OrdinalIgnoreCase);
@@ -277,7 +290,7 @@ namespace SqlThunderstorm.Web.Services
                         {
                             if (entry.IsEncrypted)
                             {
-                                throw new ScriptImportException($"{archiveName} is password-protected (not supported)");
+                                throw new ScriptImportException(messages.PasswordProtected(archive: archiveName));
                             }
 
                             CheckLimits(_scripts.Count + found.Count, _totalBytes + foundBytes + entry.Size);
@@ -304,12 +317,12 @@ namespace SqlThunderstorm.Web.Services
                 catch (CryptographicException)
                 {
                     // Encrypted file names (7z -mhe=on): the archive cannot even be listed without the password
-                    throw new ScriptImportException($"{archiveName} is password-protected (not supported)");
+                    throw new ScriptImportException(messages.PasswordProtected(archive: archiveName));
                 }
                 catch (Exception exception) when (exception is SharpCompressException or InvalidOperationException or IOException
                     or NotSupportedException or IndexOutOfRangeException or ArgumentException)
                 {
-                    throw new ScriptImportException($"{archiveName} is not a valid {formatName} file: {exception.Message}");
+                    throw new ScriptImportException(messages.InvalidArchive(archive: archiveName, format: formatName, reason: exception.Message));
                 }
             }
 
@@ -347,9 +360,7 @@ namespace SqlThunderstorm.Web.Services
             {
                 if (_scripts.Count == 0 && skipped.Count == 0)
                 {
-                    throw new ScriptImportException(rootOnly
-                        ? "No .sql file found (only the root of the archive was searched)"
-                        : "No .sql file found");
+                    throw new ScriptImportException(rootOnly ? messages.NoScriptAtRoot() : messages.NoScript());
                 }
 
                 return new ScriptImportResult { Scripts = _scripts, Skipped = skipped };
@@ -372,19 +383,19 @@ namespace SqlThunderstorm.Web.Services
                 CheckLimits(_scripts.Count, _totalBytes + length);
             }
 
-            private static void CheckLimits(int scriptCount, long totalBytes)
+            private void CheckLimits(int scriptCount, long totalBytes)
             {
                 if (scriptCount >= MaxScripts)
                 {
-                    throw new ScriptImportException($"At most {MaxScripts} scripts can be imported at once");
+                    throw new ScriptImportException(messages.TooManyScripts(max: MaxScripts));
                 }
                 if (totalBytes > MaxBytes)
                 {
-                    throw new ScriptImportException($"The scripts exceed {MaxBytes / 1024 / 1024} MB in total");
+                    throw new ScriptImportException(messages.TotalTooLarge(megabytes: MaxMegabytes));
                 }
             }
 
-            private static void CopyCapped(Stream source, Stream destination, long maxBytes)
+            private void CopyCapped(Stream source, Stream destination, long maxBytes)
             {
                 byte[] chunk = new byte[81920];
                 long total = 0;
@@ -394,7 +405,7 @@ namespace SqlThunderstorm.Web.Services
                     total += read;
                     if (total > maxBytes)
                     {
-                        throw new ScriptImportException($"The scripts exceed {MaxBytes / 1024 / 1024} MB in total");
+                        throw new ScriptImportException(messages.TotalTooLarge(megabytes: MaxMegabytes));
                     }
                     destination.Write(chunk, 0, read);
                 }

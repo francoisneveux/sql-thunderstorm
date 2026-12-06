@@ -1,8 +1,8 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using SqlThunderstorm.Web.Middleware;
 using SqlThunderstorm.Web.Services;
+using System.Text.Json;
 
 namespace SqlThunderstorm.Web.Test
 {
@@ -55,7 +55,7 @@ namespace SqlThunderstorm.Web.Test
         {
             DefaultHttpContext context = NewContext("/api/scriptimport/url");
             using CancellationTokenSource aborted = new();
-            aborted.Cancel();
+            await aborted.CancelAsync();
             context.RequestAborted = aborted.Token;
 
             await Run(context, new OperationCanceledException(aborted.Token));

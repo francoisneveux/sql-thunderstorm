@@ -1,5 +1,7 @@
+using I18Next.Net;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Domain.Services;
+using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Models.Settings;
 
 namespace SqlThunderstorm.Web.Services
@@ -9,7 +11,7 @@ namespace SqlThunderstorm.Web.Services
     /// <see cref="Timeout"/>. Every failure (no host, connection error, timeout) is a <see cref="DatabaseListResult"/>
     /// error shown in the modal; only the cancellation of the request itself propagates.
     /// </summary>
-    public sealed class DatabaseBrowser(ISqlService sqlService, SettingsFormMapper mapper)
+    public sealed class DatabaseBrowser(ISqlService sqlService, SettingsFormMapper mapper, II18Next i18N)
     {
         /// <summary>Longest wait for a server to list its databases (the engines also time out their connection).</summary>
         public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
@@ -20,7 +22,7 @@ namespace SqlThunderstorm.Web.Services
 
             if (string.IsNullOrWhiteSpace(server.HostName))
             {
-                result = DatabaseListResult.Failure("Enter the host name of the server first");
+                result = DatabaseListResult.Failure(await i18N.Settings().HostFirstAsync());
             }
             else
             {
@@ -35,7 +37,7 @@ namespace SqlThunderstorm.Web.Services
                 // Any exception: a driver may report the cancellation as its own error (e.g. a SqlException)
                 catch (Exception) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
                 {
-                    result = DatabaseListResult.Failure($"The server did not answer within {Timeout.TotalSeconds:0} seconds");
+                    result = DatabaseListResult.Failure(await i18N.Settings().BrowseTimeoutAsync(seconds: Timeout.TotalSeconds));
                 }
             }
 

@@ -1,0 +1,18 @@
+{
+  "signInTitle": "Connexion",
+  "signInHeading": "CONNEXION",
+  "userName": "NOM D'UTILISATEUR",
+  "password": "MOT DE PASSE",
+  "signIn": "Se connecter",
+  "invalidCredentials": "Nom d'utilisateur ou mot de passe incorrect.",
+  "accessDeniedTitle": "Accès refusé",
+  "accessDeniedHeading": "ACCÈS REFUSÉ",
+  "accessDeniedText": "Votre compte ({{user}}) n'a pas accès à cette page. Demandez à un administrateur si vous en avez besoin.",
+  "backHome": "Retour à l'accueil",
+  "validation": {
+    "userNameRequired": "Le nom d'utilisateur est obligatoire",
+    "userNameLength": "Le nom d'utilisateur ne doit pas dépasser 128 caractères",
+    "passwordRequired": "Le mot de passe est obligatoire",
+    "passwordLength": "Le mot de passe ne doit pas dépasser 256 caractères"
+  }
+}

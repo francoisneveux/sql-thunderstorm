@@ -1,9 +1,9 @@
-using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Globalization;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Domain.Services;
 using SqlThunderstorm.Infrastructure.PostgreSql.Service;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
 
 namespace SqlThunderstorm.Infrastructure.PostgreSql.Test
 {

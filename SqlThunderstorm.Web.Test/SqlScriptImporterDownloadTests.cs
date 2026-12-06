@@ -22,7 +22,7 @@ namespace SqlThunderstorm.Web.Test
         [Fact]
         public async Task RefusedAddress_IsAnImportErrorWithTheRefusalMessage()
         {
-            HttpRequestException wrapped = new("connect failed", new ScriptImportException("169.254.169.254 cannot be reached from SQL Thunderstorm"));
+            HttpRequestException wrapped = new("connect failed", new SqlScriptImporter.BlockedHostException("169.254.169.254"));
             SqlScriptImporter importer = Importer(wrapped);
 
             ScriptImportException exception = await Assert.ThrowsAsync<ScriptImportException>(() => Import(importer, CancellationToken.None));
@@ -57,7 +57,7 @@ namespace SqlThunderstorm.Web.Test
 
         private static SqlScriptImporter Importer(Exception failure)
         {
-            return new SqlScriptImporter(new FailingHttpClientFactory(failure));
+            return new SqlScriptImporter(new FailingHttpClientFactory(failure), TestTranslations.English);
         }
 
         private sealed class FailingHttpClientFactory(Exception failure) : IHttpClientFactory

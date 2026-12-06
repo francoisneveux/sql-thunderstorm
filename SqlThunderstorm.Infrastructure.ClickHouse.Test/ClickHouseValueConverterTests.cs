@@ -1,6 +1,6 @@
+using SqlThunderstorm.Infrastructure.ClickHouse.Service;
 using System.Net;
 using System.Numerics;
-using SqlThunderstorm.Infrastructure.ClickHouse.Service;
 
 namespace SqlThunderstorm.Infrastructure.ClickHouse.Test
 {

@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using MySqlConnector;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Domain.Services;
+using System.Diagnostics;
 
 namespace SqlThunderstorm.Infrastructure.MySql.Service
 {

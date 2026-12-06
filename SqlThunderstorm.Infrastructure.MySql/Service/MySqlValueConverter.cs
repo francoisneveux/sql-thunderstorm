@@ -1,5 +1,5 @@
-using System.Globalization;
 using MySqlConnector;
+using System.Globalization;
 
 namespace SqlThunderstorm.Infrastructure.MySql.Service
 {

@@ -1,9 +1,9 @@
-using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Globalization;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Domain.Services;
 using SqlThunderstorm.Infrastructure.ClickHouse.Service;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
 
 namespace SqlThunderstorm.Infrastructure.ClickHouse.Test
 {

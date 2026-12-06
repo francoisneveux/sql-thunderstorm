@@ -1,13 +1,14 @@
-using System.Security.Claims;
+using I18Next.Net;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using SqlThunderstorm.Web.Filters;
+using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Models.Account;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Services;
+using System.Security.Claims;
 
 namespace SqlThunderstorm.Web.Controllers
 {
@@ -19,11 +20,10 @@ namespace SqlThunderstorm.Web.Controllers
     public class AccountController(
         ILogger<AccountController> logger,
         IOptions<AuthOptions> authOptions,
-        LoginValidator loginValidator) : Controller
+        LoginValidator loginValidator,
+        II18Next i18N) : Controller
     {
-        private readonly ILogger<AccountController> _logger = logger;
         private readonly AuthOptions _authOptions = authOptions.Value;
-        private readonly LoginValidator _loginValidator = loginValidator;
 
         [HttpGet]
         public IActionResult Login(string? returnUrl)
@@ -37,12 +37,11 @@ namespace SqlThunderstorm.Web.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [ManualModelStateValidation]
         public async Task<IActionResult> Login(LoginForm form)
         {
             IActionResult result;
             AuthUserOptions? account = ModelState.IsValid && _authOptions.Enabled
-                ? _loginValidator.Validate(form.Username, form.Password)
+                ? loginValidator.Validate(form.Username, form.Password)
                 : null;
 
             if (!_authOptions.Enabled)
@@ -53,8 +52,8 @@ namespace SqlThunderstorm.Web.Controllers
             {
                 if (ModelState.IsValid)
                 {
-                    _logger.LogWarning("Failed login for {Username} from {RemoteIp}", form.Username, HttpContext.Connection.RemoteIpAddress);
-                    ModelState.AddModelError(string.Empty, "Invalid user name or password.");
+                    logger.LogWarning("Failed login for {Username} from {RemoteIp}", form.Username, HttpContext.Connection.RemoteIpAddress);
+                    ModelState.AddModelError(string.Empty, await i18N.Account().InvalidCredentialsAsync());
                 }
 
                 // Never send the typed password back to the browser
@@ -66,7 +65,7 @@ namespace SqlThunderstorm.Web.Controllers
                     [new Claim(ClaimTypes.Name, account.Username!), new Claim(ClaimTypes.Role, account.Role.ToString())],
                     CookieAuthenticationDefaults.AuthenticationScheme);
                 await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
-                _logger.LogInformation("{Username} logged in ({Role})", account.Username, account.Role);
+                logger.LogInformation("{Username} logged in ({Role})", account.Username, account.Role);
                 result = RedirectToLocal(form.ReturnUrl);
             }
 

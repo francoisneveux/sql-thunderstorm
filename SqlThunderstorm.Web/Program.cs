@@ -1,5 +1,4 @@
 
-using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -11,14 +10,20 @@ using SqlThunderstorm.Infrastructure.MySql.Service;
 using SqlThunderstorm.Infrastructure.Oracle.Service;
 using SqlThunderstorm.Infrastructure.PostgreSql.Service;
 using SqlThunderstorm.Infrastructure.SQLServer.Service;
-using SqlThunderstorm.Web.Filters;
 using SqlThunderstorm.Web.Hubs;
+using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Middleware;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Services;
+using System.Security.Cryptography.X509Certificates;
+
+// {Message:j}: the values of a message are written as JSON (strings quoted, line breaks and control characters
+// escaped), so a value from a request (user name, file name...) cannot forge a log line (CodeQL cs/log-forging).
+// Never ":l", which writes strings raw.
+const string ConsoleOutputTemplate = "{Timestamp:HH:mm:ss.fff} [{Level:u3}] {Message:j}{NewLine}{Exception}";
 
 Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true)
+    .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true, outputTemplate: ConsoleOutputTemplate)
     .CreateBootstrapLogger();
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -27,12 +32,15 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Services(services)
     .Enrich.FromLogContext()
     .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true,
-        outputTemplate: "{Timestamp:HH:mm:ss.fff} [{Level:u3}] {Message:lj}{NewLine}{Exception}"));
+        outputTemplate: ConsoleOutputTemplate));
 
-IMvcBuilder mvc = builder.Services.AddControllersWithViews(options =>
-{
-    options.Filters.Add<ValidateModelStateAttribute>();
-});
+// English/French UI: typed translations (I18Next.Net), language from the URL prefix (/fr/...), see AppLanguages.
+builder.Services.AddAppLocalization();
+// Invalid input: [ApiController] answers 400 (ValidationProblemDetails) by itself, MVC form actions test ModelState
+// to redisplay the form with its errors.
+IMvcBuilder mvc = builder.Services.AddControllersWithViews()
+    // ErrorMessage of the validation attributes = a translation key (Translations.Keys...), translated by I18Next's IStringLocalizer
+    .AddDataAnnotationsLocalization();
 
 if (builder.Environment.IsDevelopment())
 {
@@ -150,12 +158,18 @@ if (authOptions.Enabled && !LoginValidator.Accounts(authOptions).Any(a => a.Role
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseStaticFiles();
 app.UseRouting();
+app.UseAppLocalization();
 if (authOptions.Enabled)
 {
     app.UseAuthentication();
 }
 app.UseAuthorization();
 
+// Pages carry the language as first segment (/fr/History); without it (/, links from outside) the page is served in
+// English and the _Layout head script redirects to the language saved in localStorage.
+app.MapControllerRoute(
+    name: "localized",
+    pattern: $"{{{AppLanguages.RouteKey}:regex({AppLanguages.RouteConstraint})}}/{{controller=Home}}/{{action=Index}}/{{id?}}");
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");

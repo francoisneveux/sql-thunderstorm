@@ -1,0 +1,18 @@
+{
+  "signInTitle": "Sign in",
+  "signInHeading": "SIGN IN",
+  "userName": "USER NAME",
+  "password": "PASSWORD",
+  "signIn": "Sign in",
+  "invalidCredentials": "Invalid user name or password.",
+  "accessDeniedTitle": "Access denied",
+  "accessDeniedHeading": "ACCESS DENIED",
+  "accessDeniedText": "Your account ({{user}}) is not allowed to open this page. Ask an administrator if you need it.",
+  "backHome": "Back to Home",
+  "validation": {
+    "userNameRequired": "User name is required",
+    "userNameLength": "User name must be at most 128 characters",
+    "passwordRequired": "Password is required",
+    "passwordLength": "Password must be at most 256 characters"
+  }
+}

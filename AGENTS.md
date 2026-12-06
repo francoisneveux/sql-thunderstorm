@@ -80,6 +80,16 @@ The Web project follows a clean separation of concerns:
 4. Add its default port to the port field tooltip (`Views/Settings/Index.cshtml`)
 - The engine is chosen **per server** (`ServerConfiguration.Engine`, saved as a string in `sqlthunderstorm.config.json`, absent = `SqlServer`), edited with the ENGINE select of the Settings page. Nothing else changes: hub, history, results and exports are engine-agnostic
 
+### Translations (English / French)
+- **I18Next.Net** (`I18Next.Net`, `I18Next.Net.Extensions`) with **I18Next.Net.Generators** (build only). **One file (i18next namespace) per page**: `SqlThunderstorm.Web/locales/<code>/<page>.json` = `home`, `history` (+ its execution detail), `settings`, `account`, `licenses`, `error`, plus `common` (layout, shared buttons, modals; default namespace) and `results` (results panel shared by Home and History). i18next JSON v4 (`{{placeholder}}`, plurals suffixed with the CLDR category of the count: `key_one`/`key_other` in English, plus `key_many` in French for round millions, "1000000 de lignes", else it falls back to English), **English is the source**
+- The generator produces the typed class `Translations` (`Localization/Translations.cs`): `await i18N.Home().ExecuteAsync()` (and the sync `Execute()`), `i18N.Common().Layout.HomeAsync()`, a parameter per placeholder, `int count` for a plural (so `{{count}}` is reserved to plurals), `language:` to force one; `Translations.Keys.Settings.Validation.HostRequired` (`"settings:validation.hostRequired"`) where a constant is needed. A key and a group cannot share a name in one file
+- **Everything is checked at compile time**: `WarningsAsErrors` I18N001-005/010 in the Web `.csproj` (a key missing in French, an unknown placeholder, an invalid file fail the build), Razor views compiled at build call the generated methods (an unknown key does not compile). Never pass a string key to `T()`/`IViewLocalizer`
+- **Views**: `@inject II18Next I18N` in `_ViewImports` (`II18Next i18N` as parameter in C#); a local `Translations.HomeNamespace home = I18N.Home();` at the top of a view. **Async overloads** wherever the context is async: `@await home.ExecuteAsync()` in views, `await _text.GroupSavedAsync(name: …)` in controllers and services; the sync ones only where nothing can be awaited (validation attributes, `IValidatableObject`, the hub's result event, synchronous archive parsing). **Plain sentences only**: no HTML in the JSON and no markup inside a translated sentence (names in quotes, a formatted value next to the sentence, a count filled by the JS = the whole sentence in the `client` node, e.g. `deletePrompt`). No `IViewLocalizer`, no HTML interpolator (Razor encodes)
+- **No text in JavaScript**: the texts `sqlthunderstorm.js` shows are the `client` node of the page's file, rendered by the page as `<script type="application/json" data-role="i18n">@Json.Serialize(await home.Client.ToObjectAsync())</script>` (Home, History, `_ResultsPanel` for `results`). `message(name, values)` fills its `{{placeholders}}` (kept by the interpolator's `MissingValueHandler` when no value is given), `quantity(count, 'rowNoun')` picks the form of the CLDR category of the count (`Intl.PluralRules` of `<html lang>`: `rowNoun_one`, `rowNoun_many`…), else `rowNoun_other`. The URLs the JS needs are on `<body>` (`data-home-url`, `data-execution-url`, with the language prefix). A new JS text = a key in the `client` node of its page
+- **Validation attributes**: `ErrorMessage = Translations.Keys.<Page>.Validation.Xxx`, translated by I18Next's `IStringLocalizer` (`AddDataAnnotationsLocalization`). Messages built in code (controllers, `SqlScriptImporter`, `DatabaseBrowser`, `PurgeHistoryForm`, hub) use `II18Next` too
+- **Language choice: localStorage `sqlthunderstorm.lang` only (no cookie)**, flag menu at the right end of the header (`_Layout`, flags `wwwroot/img/flags/<code>.svg`, English = UK/US, `initLanguageMenu()`). The server learns it from the **URL prefix**: route `{culture}/{controller}/{action}` (`AppLanguages`, `LocalizationSetup`), so links and redirects keep it. The `_Layout` head script redirects a page whose prefix differs from the saved choice (none saved: browser language, else English); `/` without prefix is served in English then redirected. API calls send `Accept-Language`, the SignalR hub URL carries `?culture=` (the hub passes `language:` explicitly, results are mapped on other threads). Request culture providers: route, query string, `Accept-Language` (`UseAppLocalization`, after `UseRouting`). Humanizer follows the request culture
+- Another language = a folder `locales/<code>/` with every file, an entry in `AppLanguages.All` and a flag. Another page = a `locales/<code>/<page>.json` in every language. Not translated: logs, database error messages, result column names, the API-only `QueryExecutionController`
+
 ### Client-Side File Management
 - SQL query files are stored **entirely in the browser** via localStorage (key `sqlthunderstorm.files`: `{ order: string[], files: Record<string, string> }`)
 - There is **no server-side file storage**: no file controller, no `SqlFiles/` directory, no persistence layer
@@ -92,17 +102,16 @@ The Web project follows a clean separation of concerns:
 
 ### Editable Configuration (Settings page)
 - Hierarchy: **group** (one kind of database, e.g. Billing) → environment → server → database. Environment names are unique within a group, not globally
-- A legacy top-level `Environments` list (old file or `SqlThunderstorm:Environments` settings) is moved into a `Default` group on load
 - Execute opens `executeModal` (Home/Index.cshtml): pick one group (radio) then its environments (checkboxes); the hub's `ExecuteQuery(group, environments, query, source)` and `DatabaseResolver.Resolve(group, environments)` take the group
 - Environments/servers/databases are edited at `/Settings` (`SettingsController`): master-detail, the sidebar lists environments (GET filter `?q=`), the main pane edits and saves one environment at a time (`?env=`). Server-rendered; add/remove server/database post the form to dedicated actions, no JS
 - **Browse** (per server, next to `+ Database`): posts the whole form to `BrowseDatabases?server=N`, which lists the server's databases with the credentials **of the form** (`SettingsFormMapper.ToServer`: the typed password even before Save, else the stored one, none if "clear" is ticked; per-database credentials are not used) and re-renders it with the `browseDatabasesModal` (`SettingsViewModel.Browse`), rendered inside the environment form and opened on load by `initBrowseDatabases()` in `sqlthunderstorm.js`: one database per line (checkbox), a filter field (client-side, on `data-name`; Enter is blocked so it does not Save). Databases already listed on that server (trimmed, case-insensitive) are checked and disabled. "Add selected" posts to `AddDatabases?server=N`, which appends the ticked ones (`selected`) with the server credentials and drops the blank placeholder row of a new server (`ServerDatabaseSelection`); Close just dismisses the modal. A connection error or a 30 s timeout is shown in the modal (`DatabaseBrowser`, scoped service). Manual `+ Database` is unchanged
 - Oracle: Browse needs a **service**: the `ServiceName` field (`ServerForm.ServiceName`, not saved) appears next to Browse only while the ENGINE select is on Oracle (CSS `:has()`), prefilled with the service of the server's first database (`ServerDatabaseSelection.DefaultServiceName`); the schemas found are offered as `SERVICE/SCHEMA`
 - `ISqlThunderstormConfigurationStore.UpdateAsync` applies a change under a lock, so saving one environment never overwrites another
 - `ISqlThunderstormConfigurationStore` (`JsonSqlThunderstormConfigurationStore`, singleton) owns the configuration: JSON file `data/sqlthunderstorm.config.json` under the content root (override with `SqlThunderstorm:ConfigPath`), seeded on first start from the `SqlThunderstorm` config section, which is ignored afterwards
+- Its models (`SqlThunderstormConfiguration` → `GroupConfiguration` → `EnvironmentConfiguration` → `ServerConfiguration` → `DatabaseConfiguration`) are immutable: **`required init` on every property, no default value**. Reading tolerates what the file or the section leaves out: the store's `JsonSerializerOptions` turn `required` off when deserializing (the file omits null values, `WhenWritingNull`; older files have no `Engine`), the seed is bound by the reflection `ConfigurationBinder` (which ignores `required` and sets `init`), and `Complete()` replaces the missing lists with empty ones; a missing `Engine` is `SqlServer` (value 0 of `DatabaseEngine`). A new property = `required init` too, and its absence handled in `Complete()` if `null`/`default` is not right
 - Passwords are stored encrypted with Data Protection (`enc:` prefix) and never sent to the browser (the form carries an encrypted token; empty field = unchanged)
 - Docker: `/app/data` and `/home/app/.aspnet/DataProtection-Keys` are named volumes in `docker-compose.yml` so the configuration survives redeploys (`docker compose down -v` deletes them)
 - Read configuration via `ISqlThunderstormConfigurationStore.Current`, never `IOptions<SqlThunderstormConfiguration>`
-- `[ManualModelStateValidation]` opts an MVC controller/action out of the global `ValidateModelStateAttribute` to redisplay a form with errors
 
 ### Execution History
 - Every execution is stored server-side by `IExecutionHistoryStore` (`JsonExecutionHistoryStore`, singleton): one JSON file per Execute click in `data/history/` (override with `SqlThunderstorm:History:Path`), named `yyyyMMddHHmmssfff-xxxxxxxx.json` (UTC start time + random suffix)
@@ -121,8 +130,8 @@ The Web project follows a clean separation of concerns:
 - **Two groups** (`AuthRole` enum, stored as a role claim in the cookie): `Admin` can do everything; `User` runs queries, uses History and the API, but has **no access to Settings**. `SettingsController` is `[Authorize(Policy = AuthPolicies.Settings)]`: role `Admin` when auth is on, always allowed when it is off (no authentication registered). Views decide whether to show a Settings link with `IAuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)` (header, Home's "no group" message), never by testing the role themselves. A signed-in user without the role gets `/Account/AccessDenied` (403). An unknown `Role` value fails at startup; no Admin account only logs a warning
 - To reserve another page to admins, put the same policy (or a new one in `AuthPolicies`) on its controller/action and hide its links the same way
 - Unauthenticated: pages redirect to `/Account/Login?ReturnUrl=…` (only local URLs are followed after login); `/api/*` and `/hubs/*` get **401** (403 for access denied), never a redirection
-- `LoginValidator` (singleton) checks the credentials: user name case-insensitive, password compared in constant time (SHA-256 + `FixedTimeEquals`). Passwords are plain text in configuration: pass them by environment variable / secret, never commit one. Failed logins are logged with the remote IP (no lockout)
-- Login form: `Models/Account/LoginForm` (antiforgery, `[ManualModelStateValidation]` to redisplay errors, the typed password is never sent back). Logout is a POST (antiforgery) from the header, which shows the user name; with auth on, the header navigation is hidden on the login page
+- `LoginValidator` (singleton) checks the credentials: user name case-insensitive, password compared in constant time (SHA-256 + `FixedTimeEquals`). Passwords are plain text in configuration: pass them by environment variable / secret, never commit one. Failed logins are logged with the remote IP (no lockout). Logged values cannot forge a log line: the Serilog console template uses `{Message:j}` (`Program.cs`), which writes them as JSON strings (line breaks and control characters escaped); never `:l`
+- Login form: `Models/Account/LoginForm` (antiforgery, `ModelState.IsValid` tested to redisplay errors, the typed password is never sent back). Logout is a POST (antiforgery) from the header, which shows the user name; with auth on, the header navigation is hidden on the login page
 - Cookie `sqlthunderstorm.auth` (HttpOnly, SameSite=Lax, Secure when the request is HTTPS) protected by Data Protection: the persisted keys volume keeps users signed in across redeploys
 - Docker: `docker-compose.yml` maps `SQLTHUNDERSTORM_AUTH_ENABLED` (default `false`), `SQLTHUNDERSTORM_AUTH_USERNAME` (default `admin`) / `SQLTHUNDERSTORM_AUTH_PASSWORD` (Admin account, no default password), `SQLTHUNDERSTORM_AUTH_USER_USERNAME` (default `user`) / `SQLTHUNDERSTORM_AUTH_USER_PASSWORD` (User account, ignored while empty) and `SQLTHUNDERSTORM_AUTH_SESSION_HOURS` to `SqlThunderstorm__Auth__*`; set them in the shell or a `.env` file
 
@@ -188,7 +197,7 @@ It also starts a ClickHouse instance (`sql-thunderstorm-clickhouse-dev`, host po
 `demo/` holds the scripted demo (Playwright `record.js` + Python `detect.py`/`sound.py`) that produces `demo/sql-thunderstorm-demo.mp4`; see `demo/README.md`. The `.mp4` and the `.gif` preview (`preview.py`) are committed and shown at the top of `README.md`. Update `record.js` when a user-visible feature is added. Dependencies (`node_modules/`, `pylib/`) and intermediate files (`out/`) are git-ignored.
 
 ### Docker Build
-`.gitattributes` forces LF on `*.sh`: they run in Linux containers, and a CRLF checkout (Windows, `core.autocrlf`) makes the image fail with `exec /app/entrypoint.sh: no such file or directory`.
+**Line endings: CRLF for every file** (`.editorconfig` `end_of_line = crlf` for editors, `.gitattributes` `* text=auto eol=crlf` for checkouts; git stores LF). Only exception: `*.sh` are LF (`.editorconfig` and `.gitattributes`): they run in Linux containers, and a CRLF checkout (Windows, `core.autocrlf`) makes the image fail with `exec /app/entrypoint.sh: no such file or directory`.
 ```bash
 docker build -t sql-thunderstorm -f SqlThunderstorm.Web/Dockerfile .
 ```
@@ -213,7 +222,7 @@ docker build -t sql-thunderstorm -f SqlThunderstorm.Web/Dockerfile .
 - `SqlThunderstorm.Infrastructure.MySql.Test`: unit tests for `MySqlValueConverter`, plus `MySqlEngineTests` (integration, need `sql-thunderstorm-mysql-dev`; `TEST_MYSQL_HOST`/`TEST_MYSQL_PORT`, default `localhost:13306`)
 - `SqlThunderstorm.Infrastructure.Oracle.Test`: unit tests for `OracleScriptSplitter`, `OracleValueConverter` and `OracleTarget`, plus `OracleEngineTests` (integration, need `sql-thunderstorm-oracle-dev`; `TEST_ORACLE_HOST`/`TEST_ORACLE_PORT`, default `localhost:11521`)
 - Every engine test class also covers `ListDatabasesAsync` against its dev container (databases found, system ones excluded, wrong password reported as an error); `MySqlSystemSchemaTests` and `OracleTargetTests` cover the pure parts
-- `SqlThunderstorm.Web.Test`: unit tests (no database) for `ThirdPartyLicensesTests` (the Licenses page lists exactly the `PackageReference`s of the shipped projects with their versions), `ExceptionHandlingMiddleware` (400/500/redirect/aborted request), `SqlScriptImporterDownloadTests` (download failures → `ScriptImportException`), `ServerDatabaseSelection` (Browse marking/adding), `SettingsFormMapper.ToServer` (typed / stored / cleared password) and `SqlScriptImporter` archives (`SqlScriptImporterArchiveTests`: zip/7z fixtures of `Fixtures/` made with 7-Zip: content, root only, encrypted, truncated, detection by signature)
+- `SqlThunderstorm.Web.Test`: unit tests (no database) for `LocalizationTests` (language switch URL, plurals, French; `TestTranslations.English` = the real files, no language detection), `ThirdPartyLicensesTests` (the Licenses page lists exactly the `PackageReference`s of the shipped projects with their versions), `ExceptionHandlingMiddleware` (400/500/redirect/aborted request), `SqlScriptImporterDownloadTests` (download failures → `ScriptImportException`), `ServerDatabaseSelection` (Browse marking/adding), `SettingsFormMapper.ToServer` (typed / stored / cleared password), `JsonSqlThunderstormConfigurationStore` (`JsonSqlThunderstormConfigurationStoreTests`: a file without null values, `Engine` or lists, a seed without `Databases`, encrypted password read back) and `SqlScriptImporter` archives (`SqlScriptImporterArchiveTests`: zip/7z fixtures of `Fixtures/` made with 7-Zip: content, root only, encrypted, truncated, detection by signature)
 
 ## Implementation Status
 
@@ -313,7 +322,7 @@ public class Server
 }
 ```
 
-**Note**: Configuration classes bound from `appsettings.json` use `set` (not `init`) and are exempt from this rule.
+**Note**: Options classes bound with `IOptions<T>` (`AuthOptions`, `AuthUserOptions`, `HistoryOptions`) use `set` with default values and are exempt from this rule. The editable configuration models (`SqlThunderstormConfiguration` and its children) are **not** exempt: `required init`, no default value (see Editable Configuration).
 
 **Immutable Collections (IReadOnlyList)**
 
@@ -339,52 +348,44 @@ public class ResultTable
 
 **Primary Constructors (C# 12+)**
 
-**IMPORTANT**: Always use primary constructors throughout the entire codebase when possible for cleaner, more concise code.
+**IMPORTANT**: Primary constructors are **mandatory** for dependency injection (controllers, services, hubs, middleware, background services: any class whose constructor receives services), and the rule for any class with constructor parameters. No traditional constructor.
 
-Apply to:
-- ✅ Controllers (MVC and API)
-- ✅ Services (Infrastructure layer)
-- ✅ Any class with dependency injection
-- ✅ Classes with constructor parameters
+**IMPORTANT**: No duplicated fields: use the constructor parameter directly (`logger.LogInformation(...)`), never copy it into a field (`private readonly ILogger<X> _logger = logger;`). A field is only for a value **computed** from a parameter once (`configurationStore.Current`, `options.Value.Path`, `dataProtectionProvider.CreateProtector(...)`, `i18N.Settings()`).
 
-**Controllers Example:**
 ```csharp
-// ✅ GOOD - Primary constructor
+// ✅ GOOD - Primary constructor, parameters used directly
 public class QueryExecutionController(
     ILogger<QueryExecutionController> logger,
     ISqlService sqlService,
-    IOptions<SqlThunderstormConfiguration> configuration) : ControllerBase
+    ISqlThunderstormConfigurationStore configurationStore) : ControllerBase
+{
+    private readonly SqlThunderstormConfiguration _configuration = configurationStore.Current; // computed: allowed
+
+    [HttpPost("execute")]
+    public async Task<IActionResult> ExecuteQuery([FromBody] ExecuteQueryRequest request)
+    {
+        logger.LogInformation("Executing on {Count} database(s)", request.Databases.Length);
+        // ... sqlService.ExecuteAsync(...)
+    }
+}
+
+// ❌ BAD - Parameter copied into a field
+public class QueryExecutionController(ILogger<QueryExecutionController> logger) : ControllerBase
 {
     private readonly ILogger<QueryExecutionController> _logger = logger;
-    private readonly ISqlService _sqlService = sqlService;
-    private readonly SqlThunderstormConfiguration _configuration = configuration.Value;
-
-    // Methods...
 }
-```
 
-**Traditional Constructor (Avoid):**
-```csharp
 // ❌ BAD - Traditional constructor
 public class QueryExecutionController : ControllerBase
 {
     private readonly ILogger<QueryExecutionController> _logger;
-    private readonly ISqlService _sqlService;
 
-    public QueryExecutionController(ILogger<QueryExecutionController> logger, ISqlService sqlService)
+    public QueryExecutionController(ILogger<QueryExecutionController> logger)
     {
         _logger = logger;
-        _sqlService = sqlService;
     }
 }
 ```
-
-Benefits:
-- Less boilerplate code (no need for explicit constructor body)
-- Parameters are visible in the class signature
-- Encourages immutability with readonly fields
-- Modern C# 12 feature
-- More testable and maintainable code
 
 **Single Return Statement**
 
@@ -428,7 +429,7 @@ Controllers are organized by use case following RESTful principles:
 - **Consistent HTTP verbs**: GET (read), POST (create), PUT (update), DELETE (delete)
 - **API controllers** use `[ApiController]` and `[Route("api/[controller]")]` attributes
 - **MVC controllers** (HomeController) only serve views, no business logic
-- **Always use primary constructors** for dependency injection
+- **Always use primary constructors** for dependency injection, parameters used directly (no field copying them)
 - **No `try`/`catch` in controllers**: exceptions go to `ExceptionHandlingMiddleware` (see Exception Handling below)
 
 ### Exception Handling
@@ -488,23 +489,23 @@ public class ExecuteQueryRequest
 }
 ```
 
-**Options/Configuration Classes - Use `set`:**
+**Options Classes - Use `set`:**
 ```csharp
-// ✅ GOOD - set accessor for configuration binding
-public class SqlThunderstormConfiguration
+// ✅ GOOD - set accessor and default values for the Options pattern
+public class HistoryOptions
 {
-    public EnvironmentConfiguration[] Environments { get; set; } = Array.Empty<EnvironmentConfiguration>();
+    public int RetentionDays { get; set; } = 7;
 }
 ```
 
-**IMPORTANT Exception:** Only classes used with ASP.NET Core **Options Pattern** (`IOptions<T>`) or **configuration binding** (`IConfiguration.GetSection()`) **MUST use `set`** because the configuration framework uses reflection to populate properties from JSON/configuration files.
+**IMPORTANT Exception:** Only classes used with the ASP.NET Core **Options Pattern** (`IOptions<T>`, `Configure<T>`, `BindConfiguration`) use `set`, because their defaults apply to whatever the configuration leaves out. A model read with `IConfiguration.GetSection().Get<T>()` or `JsonSerializer` stays `required init` without default (the reflection binder sets `init` properties and ignores `required`): fill what is missing after reading, like `JsonSqlThunderstormConfigurationStore.Complete()`.
 
 **Summary:**
 - ✅ **Request DTOs** (API input) → `required init` (immutable)
 - ✅ **Domain Entities** → `required init` (immutable)
 - ✅ **View Models** (MVC) → `init` (immutable, MVC model binding supports it)
-- ⚠️ **Options Classes** (`IOptions<T>`) → `set` (mutable, required for configuration framework)
-- ⚠️ **Configuration Classes** (bound from appsettings.json) → `set` (mutable, required for configuration framework)
+- ✅ **Editable configuration models** (`SqlThunderstormConfiguration`…, stored in `sqlthunderstorm.config.json`) → `required init`, no default value
+- ⚠️ **Options Classes** (`IOptions<T>`) → `set` with defaults (mutable, required for the Options pattern)
 
 Benefits of `required init` for DTOs:
 - **Immutability** - Objects cannot be modified after creation
@@ -546,83 +547,45 @@ public class ExecuteQueryRequest
 - `[EmailAddress]` - Email format validation
 - `[Url]` - URL format validation
 
-**Global Validation Filter:**
+**Where validation is enforced (no custom filter):**
 
-This project uses a **centralized validation approach** via a global Action Filter. Validation is handled automatically by the `ValidateModelStateAttribute` filter registered in `Program.cs`.
-
-**Implementation:**
-```csharp
-// SqlThunderstorm.Web/Filters/ValidateModelStateAttribute.cs
-public class ValidateModelStateAttribute : ActionFilterAttribute
-{
-    public override void OnActionExecuting(ActionExecutingContext context)
-    {
-        if (!context.ModelState.IsValid)
-        {
-            context.Result = new BadRequestObjectResult(context.ModelState);
-        }
-    }
-}
-
-// Program.cs
-builder.Services.AddControllersWithViews(options =>
-{
-    options.Filters.Add<ValidateModelStateAttribute>();
-});
-```
-
-**Controller Pattern (Simplified):**
-
-Controllers **DO NOT need** to manually check `ModelState.IsValid` - the global filter handles it:
+- **API controllers** (`[ApiController]`): ASP.NET Core answers **400** by itself before the action runs (`ValidationProblemDetails`, the messages in `errors`, read by `sqlthunderstorm.js`). The action never tests `ModelState`
+- **MVC form actions** (Login, Settings, History purge): the action tests `ModelState.IsValid` and redisplays the form with its errors (or answers 400 for an AJAX form). Never let an invalid form reach the processing
 
 ```csharp
+// API: nothing to write, [ApiController] rejects an invalid request with a 400
 [HttpPost("execute")]
 public async Task<IActionResult> ExecuteQuery([FromBody] ExecuteQueryRequest request)
 {
-    // No need for: if (!ModelState.IsValid) { return BadRequest(ModelState); }
-    // The global filter validates automatically before this method executes
-    // No try/catch either: ExceptionHandlingMiddleware turns exceptions into responses (see Exception Handling)
-
     // ...
     return Ok(response);
 }
-```
 
-**How It Works:**
-1. Request arrives with DTO data
-2. ASP.NET Core model binding populates the DTO
-3. DataAnnotations validation attributes are evaluated
-4. **ValidateModelStateAttribute filter executes** before the controller method
-5. If validation fails → automatic `BadRequest(ModelState)` response
-6. If validation passes → controller method executes normally
-
-**For Future MVC Controllers with Forms:**
-
-The same filter works for MVC controllers. For form submissions that need to redisplay the view with errors:
-
-```csharp
-// Override the filter behavior per-action if needed
+// MVC form: redisplay with errors
 [HttpPost]
-[IgnoreAntiforgeryToken] // Example of disabling a filter
-public IActionResult CreateUser(CreateUserViewModel model)
+public async Task<IActionResult> Login(LoginForm form, string? returnUrl)
 {
-    // For MVC forms, you may want to manually handle invalid state
-    if (!ModelState.IsValid)
+    IActionResult result;
+
+    if (ModelState.IsValid)
     {
-        return View(model); // Return view with validation errors
+        // Process...
+        result = RedirectToAction("Index", "Home");
+    }
+    else
+    {
+        result = View(form);
     }
 
-    // Process...
-    return RedirectToAction("Index");
+    return result;
 }
 ```
 
 **Validation Rules:**
-- ✅ **Always add validation attributes** to request DTO properties
-- ✅ **Rely on the global filter** for automatic validation (do NOT add manual checks)
-- ✅ **Return `BadRequest(ModelState)`** is handled automatically by the filter
-- ✅ **Use descriptive error messages** in validation attributes
-- ❌ **Never add redundant `if (!ModelState.IsValid)` checks** in controllers (filter handles it)
+- ✅ **Always add validation attributes** to request DTO and form properties
+- ✅ **API controllers carry `[ApiController]`**: it is what rejects invalid input, no `if (!ModelState.IsValid)` in them
+- ✅ **MVC form actions test `ModelState.IsValid`** themselves
+- ❌ **No global validation filter** and no attribute to opt out of one
 - ❌ **Never trust client input** - always validate on the server side
 
 **Security Note:** Validation protects against malicious input and helps prevent:
@@ -663,6 +626,8 @@ Modals available:
 - `restoreConfirmModal` - in `Views/History/Index.cshtml`
 - `deleteGroupModal`, `deleteEnvironmentModal`, `browseDatabasesModal` (Browse result, server-rendered, opened on load) - in `Views/Settings/Index.cshtml`
 - `errorModal`, `successModal`, `infoModal` - in `Views/Shared/_MessageModals.cshtml`, rendered by `_Layout` on every page
+
+Their texts come from the page's `client` translations (see Translations): `showError(message('fileExists', { file }))`, never a literal.
 
 Helper functions in `sqlthunderstorm.js`:
 ```javascript

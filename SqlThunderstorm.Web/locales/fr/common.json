@@ -1,0 +1,36 @@
+{
+  "cancel": "Annuler",
+  "close": "Fermer",
+  "delete": "Supprimer",
+  "save": "Enregistrer",
+  "create": "Créer",
+  "replace": "Remplacer",
+  "filter": "Filtrer",
+  "noMatch": "Aucun résultat.",
+  "cannotBeUndone": "Cette action est irréversible.",
+  "envCount": "{{count}} env",
+  "dbCount": "{{count}} bd",
+  "layout": {
+    "appName": "SQL Thunderstorm",
+    "home": "Accueil",
+    "history": "Historique",
+    "settings": "Paramètres",
+    "licenses": "Licences",
+    "signOut": "Se déconnecter",
+    "roleAdmin": "admin",
+    "roleUser": "utilisateur",
+    "themeSystem": "Système",
+    "themeDark": "Sombre",
+    "themeLight": "Clair",
+    "language": "Langue"
+  },
+  "messages": {
+    "error": "Erreur",
+    "success": "Succès",
+    "information": "Information"
+  },
+  "panel": {
+    "resize": "Redimensionner le {{panel}}",
+    "resizeHint": "Glisser pour redimensionner, double-cliquer pour réinitialiser"
+  }
+}

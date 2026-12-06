@@ -1,0 +1,32 @@
+{
+  "grouped": "GROUPÉ",
+  "detail": "DÉTAIL",
+  "copy": "COPIER",
+  "copyTitle": "Copier dans le presse-papiers (se colle en tableau dans Excel, Outlook, Teams)",
+  "awaitingExecution": "En attente d'exécution",
+  "rowsAffected_one": "{{count}} ligne affectée",
+  "rowsAffected_other": "{{count}} lignes affectées",
+  "rowsAffected_many": "{{count}} de lignes affectées",
+  "client": {
+    "slowestDatabase": "Base la plus lente : {{duration}}",
+    "resultSet": "RÉSULTAT {{number}}",
+    "noRows": "Aucune ligne renvoyée",
+    "running": "en cours…",
+    "summary": "{{rows}} sur {{targets}}",
+    "summaryRunning": "{{running}} en cours",
+    "statusRunning": "EN COURS",
+    "statusSuccess": "SUCCÈS",
+    "statusFailed": "ÉCHEC",
+    "table": "Table {{number}}",
+    "executionTime": "Durée d'exécution",
+    "copied": "COPIÉ ({{rows}})",
+    "clipboardFailed": "Impossible de copier dans le presse-papiers : {{reason}}",
+    "awaitingExecution": "En attente d'exécution",
+    "rowNoun_one": "ligne",
+    "rowNoun_other": "lignes",
+    "rowNoun_many": "de lignes",
+    "targetNoun_one": "cible",
+    "targetNoun_other": "cibles",
+    "targetNoun_many": "de cibles"
+  }
+}

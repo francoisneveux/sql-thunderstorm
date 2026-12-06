@@ -1,5 +1,5 @@
-using System.Globalization;
 using Humanizer;
+using System.Globalization;
 
 namespace SqlThunderstorm.Web.Models.History
 {
