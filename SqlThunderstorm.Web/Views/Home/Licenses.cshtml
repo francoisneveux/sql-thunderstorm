@@ -3,11 +3,23 @@
 @{
     Translations.LicensesNamespace licenses = I18N.Licenses();
     ViewData["Title"] = await licenses.TitleAsync();
+    const string RepositoryUrl = "https://github.com/francoisneveux/sql-thunderstorm";
 }
 
 <div class="qs-scroll-page">
 <div class="qs-license-page">
     <h1>@await licenses.TitleAsync()</h1>
+
+    @* The application's own license (LICENSE at the root of the repository) *@
+    <section class="qs-license-section">
+        <h2>@await licenses.ProjectAsync()</h2>
+        <p class="qs-license-about">@await licenses.AboutAsync()</p>
+        <p class="qs-license-about qs-license-copyright">@await licenses.CopyrightAsync()</p>
+        <ul class="qs-license-links">
+            <li><a href="@RepositoryUrl" target="_blank" rel="noopener"><i class="bi bi-github"></i> @await licenses.SourceCodeAsync()</a></li>
+            <li><a href="@($"{RepositoryUrl}/blob/main/LICENSE")" target="_blank" rel="noopener"><i class="bi bi-file-earmark-text"></i> @await licenses.ProjectLicenseAsync()</a></li>
+        </ul>
+    </section>
 
     <section class="qs-license-section">
         <h2>@await licenses.LibrariesAsync()</h2>

@@ -641,6 +641,9 @@ html[data-theme="light"] .btn-close { filter: none; }
     .qs-license-table th:nth-child(3) { width: 35%; }
     .qs-license-table td.license { white-space: normal; }
 }
+.qs-license-about { margin: 0 0 6px; font-size: 13.5px; color: var(--text-secondary); }
+.qs-license-copyright { margin-bottom: 14px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--text-dim); }
+.qs-license-links i { margin-right: 4px; }
 .qs-license-links { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .qs-license-links li { margin-bottom: 8px; }
 .qs-license-links a { color: var(--accent); text-decoration: none; }
