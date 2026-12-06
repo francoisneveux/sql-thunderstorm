@@ -1,5 +1,5 @@
-using System.ComponentModel.DataAnnotations;
 using SqlThunderstorm.Web.Localization;
+using System.ComponentModel.DataAnnotations;
 
 namespace SqlThunderstorm.Web.Models.Settings
 {
@@ -17,6 +17,7 @@ namespace SqlThunderstorm.Web.Models.Settings
         /// <summary>Group the environment is saved into (changing it moves the environment).</summary>
         [Required(ErrorMessage = Translations.Keys.Settings.Validation.GroupRequired)]
         [StringLength(100, ErrorMessage = Translations.Keys.Settings.Validation.GroupNameLength)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)] // "" stays "" (rejected by [Required]): never null
         public required string Group { get; init; }
 
         [Required]

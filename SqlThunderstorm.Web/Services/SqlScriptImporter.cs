@@ -1,16 +1,16 @@
-using System.Net;
 using I18Next.Net;
-using System.Net.Http.Headers;
-using System.Net.Sockets;
-using System.Text;
-using System.Text.RegularExpressions;
-using SqlThunderstorm.Web.Localization;
-using SqlThunderstorm.Web.Models.ScriptImport;
 using SharpCompress.Archives;
 using SharpCompress.Archives.SevenZip;
 using SharpCompress.Archives.Zip;
 using SharpCompress.Common;
 using SharpCompress.Readers;
+using SqlThunderstorm.Web.Localization;
+using SqlThunderstorm.Web.Models.ScriptImport;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SqlThunderstorm.Web.Services
 {
@@ -19,10 +19,10 @@ namespace SqlThunderstorm.Web.Services
     /// or .7z gives its .sql entries (all of them, or only those at the root of the archive). The scripts are
     /// returned to the browser, which stores them in localStorage: nothing is kept on the server.
     /// </summary>
-    public sealed partial class SqlScriptImporter(IHttpClientFactory httpClientFactory, II18Next i18n)
+    public sealed partial class SqlScriptImporter(IHttpClientFactory httpClientFactory, II18Next i18N)
     {
         /// <summary>Error messages, in the language of the current request.</summary>
-        private Translations.HomeNamespace.ImportErrorsGroup Text => i18n.Home().ImportErrors;
+        private Translations.HomeNamespace.ImportErrorsGroup Text => i18N.Home().ImportErrors;
 
         private static long MaxMegabytes => MaxBytes / 1024 / 1024;
 

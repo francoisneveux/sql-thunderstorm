@@ -1,11 +1,11 @@
+using Microsoft.Extensions.Options;
+using SqlThunderstorm.Web.Models.Configuration;
+using SqlThunderstorm.Web.Models.History;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.Options;
-using SqlThunderstorm.Web.Models.Configuration;
-using SqlThunderstorm.Web.Models.History;
 
 namespace SqlThunderstorm.Web.Services
 {
@@ -33,8 +33,6 @@ namespace SqlThunderstorm.Web.Services
 
         private readonly string _directoryPath = Path.GetFullPath(options.Value.Path, hostEnvironment.ContentRootPath);
         private readonly TimeSpan _retention = TimeSpan.FromDays(Math.Max(1, options.Value.RetentionDays));
-        private readonly TimeProvider _timeProvider = timeProvider;
-        private readonly ILogger<JsonExecutionHistoryStore> _logger = logger;
         private readonly SemaphoreSlim _writeLock = new(1, 1);
         private readonly Lock _loadLock = new();
         private volatile ConcurrentDictionary<string, ExecutionSummary>? _summaries;
@@ -114,9 +112,9 @@ namespace SqlThunderstorm.Web.Services
 
         public async Task<PurgeResult> PurgeAsync(TimeSpan? olderThan, CancellationToken cancellationToken)
         {
-            DateTimeOffset threshold = olderThan is null ? DateTimeOffset.MaxValue : _timeProvider.GetUtcNow() - olderThan.Value;
+            DateTimeOffset threshold = olderThan is null ? DateTimeOffset.MaxValue : timeProvider.GetUtcNow() - olderThan.Value;
             PurgeResult result = await DeleteStartedBeforeAsync(threshold, cancellationToken);
-            _logger.LogInformation("{Count} execution(s) purged on request ({SizeBytes} bytes)", result.Count, result.SizeBytes);
+            logger.LogInformation("{Count} execution(s) purged on request ({SizeBytes} bytes)", result.Count, result.SizeBytes);
 
             return result;
         }
@@ -148,7 +146,7 @@ namespace SqlThunderstorm.Web.Services
                             }
                             catch (IOException ex)
                             {
-                                _logger.LogWarning(ex, "Could not delete execution {FilePath}", filePath);
+                                logger.LogWarning(ex, "Could not delete execution {FilePath}", filePath);
                             }
                         }
                     }
@@ -201,7 +199,7 @@ namespace SqlThunderstorm.Web.Services
                 }
             }
 
-            _logger.LogInformation("{Count} execution(s) loaded from {DirectoryPath}", summaries.Count, _directoryPath);
+            logger.LogInformation("{Count} execution(s) loaded from {DirectoryPath}", summaries.Count, _directoryPath);
 
             return summaries;
         }
@@ -220,7 +218,7 @@ namespace SqlThunderstorm.Web.Services
             }
             catch (Exception ex) when (ex is IOException or JsonException)
             {
-                _logger.LogWarning(ex, "Could not read execution {FilePath}", filePath);
+                logger.LogWarning(ex, "Could not read execution {FilePath}", filePath);
             }
 
             return record;
@@ -228,11 +226,12 @@ namespace SqlThunderstorm.Web.Services
 
         private static ExecutionSummary Summarize(ExecutionRecord record, long sizeBytes)
         {
+            ExecutionStatus executionStatus = record.Scripts.Any(s => s.Status == ExecutionStatus.Stopped)
+                ? ExecutionStatus.Stopped
+                : ExecutionStatus.Completed;
             ExecutionStatus status = record.Scripts.Any(s => s.Status == ExecutionStatus.Failed)
                 ? ExecutionStatus.Failed
-                : record.Scripts.Any(s => s.Status == ExecutionStatus.Stopped)
-                    ? ExecutionStatus.Stopped
-                    : ExecutionStatus.Completed;
+                : executionStatus;
 
             IEnumerable<string> searchParts = [record.Group, .. record.Environments, .. record.Scripts.Select(s => s.Source), .. record.Scripts.Select(s => s.Query)];
 
@@ -255,7 +254,7 @@ namespace SqlThunderstorm.Web.Services
 
         private DateTimeOffset ExpiryThreshold()
         {
-            DateTimeOffset threshold = _timeProvider.GetUtcNow() - _retention;
+            DateTimeOffset threshold = timeProvider.GetUtcNow() - _retention;
 
             return threshold;
         }

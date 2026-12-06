@@ -1,6 +1,6 @@
-using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using SqlThunderstorm.Web.Services;
+using System.Diagnostics;
 
 namespace SqlThunderstorm.Web.Middleware
 {

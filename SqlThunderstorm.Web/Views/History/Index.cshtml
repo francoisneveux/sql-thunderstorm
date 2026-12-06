@@ -3,8 +3,8 @@
 @using SqlThunderstorm.Web.Models.History
 
 @{
-    Translations.HistoryNamespace history = i18n.History();
-    Translations.CommonNamespace common = i18n.Common();
+    Translations.HistoryNamespace history = I18N.History();
+    Translations.CommonNamespace common = I18N.Common();
     ViewData["Title"] = await history.TitleAsync();
     string? selectedId = Model.Detail?.Execution.Id;
     int retentionDays = (int)Model.Retention.TotalDays;
@@ -86,13 +86,13 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="restoreConfirmModalLabel">@await history.RestoreTitleAsync()</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
             </div>
             <div class="modal-body">
                 <p id="restorePrompt"></p>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CancelAsync()</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
                 <button type="button" class="btn qs-btn-caution" id="confirmRestoreButton">@await common.ReplaceAsync()</button>
             </div>
         </div>
@@ -105,7 +105,7 @@
         <form class="modal-content qs-purge-form" method="post" asp-action="Purge">
             <div class="modal-header">
                 <h5 class="modal-title" id="purgeModalLabel">@await history.PurgeHistoryAsync()</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
             </div>
             <div class="modal-body">
                 <p class="qs-purge-usage">@await history.PurgeUsageAsync(executions: await history.ExecutionCountAsync(Model.TotalCount), size: HistoryDisplay.FormatSize(Model.TotalSizeBytes), days: await history.DayCountAsync(retentionDays))</p>
@@ -113,7 +113,7 @@
                     <input class="form-check-input" type="radio" name="All" value="false" id="purge-older" data-role="purge-scope" checked />
                     <span>@await history.OlderThanAsync()</span>
                     <input class="form-control form-control-sm qs-purge-days" type="number" name="Days" value="1" min="1" max="@retentionDays" step="1" required aria-label="@await history.DaysAriaAsync()" data-role="purge-days" />
-                    <span><span data-role="purge-days-unit">@await i18n.History().Client.DayNounAsync(1)</span> <span class="qs-purge-hint">@await history.DaysRangeAsync(max: retentionDays)</span></span>
+                    <span><span data-role="purge-days-unit">@await I18N.History().Client.DayNounAsync(1)</span> <span class="qs-purge-hint">@await history.DaysRangeAsync(max: retentionDays)</span></span>
                 </label>
                 <label class="qs-purge-option">
                     <input class="form-check-input" type="radio" name="All" value="true" id="purge-all" data-role="purge-scope" />
@@ -122,7 +122,7 @@
                 <p class="qs-purge-warning"><i class="bi bi-exclamation-triangle"></i> @await history.PurgeWarningAsync()</p>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CancelAsync()</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
                 <button type="submit" class="btn qs-btn-caution"><i class="bi bi-trash"></i> @await history.PurgeAsync()</button>
             </div>
         </form>

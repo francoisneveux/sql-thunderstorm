@@ -1,5 +1,5 @@
-using System.ComponentModel.DataAnnotations;
 using SqlThunderstorm.Web.Localization;
+using System.ComponentModel.DataAnnotations;
 
 namespace SqlThunderstorm.Web.Models.Settings
 {
@@ -7,6 +7,7 @@ namespace SqlThunderstorm.Web.Models.Settings
     {
         [Required(ErrorMessage = Translations.Keys.Settings.Validation.DatabaseNameRequired)]
         [StringLength(128, ErrorMessage = Translations.Keys.Settings.Validation.DatabaseNameLength)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)] // "" stays "" (rejected by [Required]): never null
         public required string Name { get; init; }
 
         [StringLength(128, ErrorMessage = Translations.Keys.Settings.Validation.UserNameLength)]

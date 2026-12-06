@@ -19,7 +19,7 @@ namespace SqlThunderstorm.Web.Localization
         /// </summary>
         public static IServiceCollection AddAppLocalization(this IServiceCollection services)
         {
-            services.AddI18NextLocalization(i18n => ConfigureTranslations(i18n)
+            services.AddI18NextLocalization(i18N => ConfigureTranslations(i18N)
                 .AddLanguageDetector(new ThreadLanguageDetector(AppLanguages.Default))
                 .Configure(options => options.DetectLanguageOnEachTranslation = true));
 
@@ -27,9 +27,9 @@ namespace SqlThunderstorm.Web.Localization
         }
 
         /// <summary>Backend, plurals and languages, shared with the tests (which translate into English only).</summary>
-        public static I18NextBuilder ConfigureTranslations(I18NextBuilder i18n)
+        public static I18NextBuilder ConfigureTranslations(I18NextBuilder i18N)
         {
-            I18NextBuilder builder = i18n
+            I18NextBuilder builder = i18N
                 .AddBackend(new JsonFileBackend(LocalesPath))
                 .AddPluralResolver(new DefaultPluralResolver { JsonFormatVersion = JsonFormat.Version4 })
                 // A placeholder without value stays as is: the client texts (i18n.Home().Client.ToObjectAsync()) keep their

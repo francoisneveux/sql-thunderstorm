@@ -4,8 +4,8 @@
 @inject IAuthorizationService AuthorizationService
 
 @{
-    Translations.HomeNamespace home = i18n.Home();
-    Translations.CommonNamespace common = i18n.Common();
+    Translations.HomeNamespace home = I18N.Home();
+    Translations.CommonNamespace common = I18N.Common();
     ViewData["Title"] = await home.TitleAsync();
 }
 
@@ -83,7 +83,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="createFileModalLabel">@await home.CreateTitleAsync()</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
             </div>
             <div class="modal-body">
                 <div class="mb-3">
@@ -92,7 +92,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CancelAsync()</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
                 <button type="button" class="btn btn-primary" onclick="confirmCreateFile()">@await common.CreateAsync()</button>
             </div>
         </div>
@@ -105,13 +105,13 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="deleteConfirmModalLabel">@await home.DeleteTitleAsync()</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
             </div>
             <div class="modal-body">
                 <p id="deletePrompt"></p>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CancelAsync()</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
                 <button type="button" class="btn btn-danger" onclick="confirmDeleteFile()">@await common.DeleteAsync()</button>
             </div>
         </div>
@@ -124,13 +124,13 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="clearAllConfirmModalLabel">@await home.ClearAllTitleAsync()</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
             </div>
             <div class="modal-body">
                 <p id="clearAllPrompt"></p>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CancelAsync()</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
                 <button type="button" class="btn btn-danger" onclick="confirmClearAllFiles()">@await home.DeleteAllAsync()</button>
             </div>
         </div>
@@ -143,7 +143,7 @@
         <div class="modal-content qs-import">
             <div class="modal-header">
                 <h5 class="modal-title" id="importModalLabel">@await home.ImportTitleAsync()</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
             </div>
             <div class="modal-body">
                 <div class="qs-import-sources mb-3">
@@ -172,7 +172,7 @@
                 <div class="form-text">@await home.ImportHelpAsync()</div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CancelAsync()</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
                 <button type="button" class="btn btn-primary" id="confirmImportButton" onclick="confirmImport()"><i class="bi bi-box-arrow-in-down"></i> @await home.ImportAsync()</button>
             </div>
         </div>
@@ -185,7 +185,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="executeModalLabel">@await home.ExecuteOnAsync()</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
             </div>
             <div class="modal-body">
                 @if (Model.Groups.Length == 0)
@@ -234,7 +234,7 @@
                 }
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CancelAsync()</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
                 <button type="button" class="btn btn-primary" id="confirmExecuteButton" onclick="confirmExecute()"><i class="bi bi-play-fill"></i> @await home.ExecuteAsync()</button>
             </div>
         </div>

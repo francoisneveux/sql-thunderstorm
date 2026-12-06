@@ -2,7 +2,7 @@
 @using Microsoft.AspNetCore.Mvc.ModelBinding
 
 @{
-    Translations.AccountNamespace account = i18n.Account();
+    Translations.AccountNamespace account = I18N.Account();
     ViewData["Title"] = await account.SignInTitleAsync();
     string? formError = ErrorFor(string.Empty);
 }

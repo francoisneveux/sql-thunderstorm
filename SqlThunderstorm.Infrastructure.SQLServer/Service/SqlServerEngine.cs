@@ -1,7 +1,7 @@
-﻿using System.Diagnostics;
-using Microsoft.Data.SqlClient;
+﻿using Microsoft.Data.SqlClient;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Domain.Services;
+using System.Diagnostics;
 
 namespace SqlThunderstorm.Infrastructure.SQLServer.Service
 {

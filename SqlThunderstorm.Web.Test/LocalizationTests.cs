@@ -27,25 +27,25 @@ namespace SqlThunderstorm.Web.Test
         [Fact]
         public void Translation_PluralsAndPlaceholders()
         {
-            II18Next i18n = TestTranslations.English;
+            II18Next i18N = TestTranslations.English;
 
-            Assert.Equal("1 row affected", i18n.Results().RowsAffected(1));
-            Assert.Equal("3 rows affected", i18n.Results().RowsAffected(3));
-            Assert.Equal("Group 'Billing' saved.", i18n.Settings().GroupSaved(name: "Billing"));
+            Assert.Equal("1 row affected", i18N.Results().RowsAffected(1));
+            Assert.Equal("3 rows affected", i18N.Results().RowsAffected(3));
+            Assert.Equal("Group 'Billing' saved.", i18N.Settings().GroupSaved(name: "Billing"));
         }
 
         [Fact]
         public void Translation_French()
         {
-            II18Next i18n = TestTranslations.English;
+            II18Next i18N = TestTranslations.English;
 
-            Assert.Equal("Exécuter", i18n.Home().Execute(language: "fr"));
+            Assert.Equal("Exécuter", i18N.Home().Execute(language: "fr"));
             // French: 0 and 1 are singular
-            Assert.Equal("0 ligne affectée", i18n.Results().RowsAffected(0, language: "fr"));
-            Assert.Equal("2 lignes affectées", i18n.Results().RowsAffected(2, language: "fr"));
+            Assert.Equal("0 ligne affectée", i18N.Results().RowsAffected(0, language: "fr"));
+            Assert.Equal("2 lignes affectées", i18N.Results().RowsAffected(2, language: "fr"));
             // CLDR "many" (round millions): its own _many key, else the translation would fall back to English
-            Assert.Equal("1000000 de lignes affectées", i18n.Results().RowsAffected(1_000_000, language: "fr"));
-            Assert.Equal("1500 lignes affectées", i18n.Results().RowsAffected(1500, language: "fr"));
+            Assert.Equal("1000000 de lignes affectées", i18N.Results().RowsAffected(1_000_000, language: "fr"));
+            Assert.Equal("1500 lignes affectées", i18N.Results().RowsAffected(1500, language: "fr"));
         }
     }
 }

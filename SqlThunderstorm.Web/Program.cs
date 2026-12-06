@@ -1,5 +1,4 @@
 
-using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -11,12 +10,12 @@ using SqlThunderstorm.Infrastructure.MySql.Service;
 using SqlThunderstorm.Infrastructure.Oracle.Service;
 using SqlThunderstorm.Infrastructure.PostgreSql.Service;
 using SqlThunderstorm.Infrastructure.SQLServer.Service;
-using SqlThunderstorm.Web.Filters;
 using SqlThunderstorm.Web.Hubs;
 using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Middleware;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Services;
+using System.Security.Cryptography.X509Certificates;
 
 Log.Logger = new LoggerConfiguration()
     .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true)
@@ -32,10 +31,9 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
 
 // English/French UI: typed translations (I18Next.Net), language from the URL prefix (/fr/...), see AppLanguages.
 builder.Services.AddAppLocalization();
-IMvcBuilder mvc = builder.Services.AddControllersWithViews(options =>
-{
-    options.Filters.Add<ValidateModelStateAttribute>();
-})
+// Invalid input: [ApiController] answers 400 (ValidationProblemDetails) by itself, MVC form actions test ModelState
+// to redisplay the form with its errors.
+IMvcBuilder mvc = builder.Services.AddControllersWithViews()
     // ErrorMessage of the validation attributes = a translation key (Translations.Keys...), translated by I18Next's IStringLocalizer
     .AddDataAnnotationsLocalization();
 

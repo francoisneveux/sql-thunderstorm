@@ -1,8 +1,8 @@
-using System.Security.Cryptography;
 using Microsoft.AspNetCore.DataProtection;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Models.Settings;
+using System.Security.Cryptography;
 
 namespace SqlThunderstorm.Web.Services
 {

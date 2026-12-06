@@ -1,8 +1,8 @@
+using Microsoft.AspNetCore.DataProtection;
+using SqlThunderstorm.Web.Models.Configuration;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Microsoft.AspNetCore.DataProtection;
-using SqlThunderstorm.Web.Models.Configuration;
 
 namespace SqlThunderstorm.Web.Services
 {
@@ -31,8 +31,6 @@ namespace SqlThunderstorm.Web.Services
             Converters = { new JsonStringEnumConverter() }
         };
 
-        private readonly IConfiguration _configuration = configuration;
-        private readonly ILogger<JsonSqlThunderstormConfigurationStore> _logger = logger;
         private readonly IDataProtector _protector = dataProtectionProvider.CreateProtector("SqlThunderstorm.Configuration.Password");
         private readonly string _filePath = Path.GetFullPath(
             configuration["SqlThunderstorm:ConfigPath"] ?? DefaultFilePath,
@@ -50,10 +48,10 @@ namespace SqlThunderstorm.Web.Services
             await _saveLock.WaitAsync(cancellationToken);
             try
             {
-                SqlThunderstormConfiguration configuration = update(Current);
-                WriteFile(MapPasswords(configuration, Encrypt));
-                _current = configuration;
-                _logger.LogInformation("Configuration saved to {FilePath}", _filePath);
+                SqlThunderstormConfiguration current = update(Current);
+                WriteFile(MapPasswords(current, Encrypt));
+                _current = current;
+                logger.LogInformation("Configuration saved to {FilePath}", _filePath);
             }
             finally
             {
@@ -93,7 +91,7 @@ namespace SqlThunderstorm.Web.Services
                 throw new InvalidOperationException($"The configuration file '{_filePath}' is not valid: {ex.Message}", ex);
             }
 
-            _logger.LogInformation("Configuration loaded from {FilePath}", _filePath);
+            logger.LogInformation("Configuration loaded from {FilePath}", _filePath);
 
             return MapPasswords(MigrateLegacy(stored), Decrypt);
         }
@@ -101,16 +99,16 @@ namespace SqlThunderstorm.Web.Services
         private SqlThunderstormConfiguration Seed()
         {
             SqlThunderstormConfiguration seed = MigrateLegacy(
-                _configuration.GetSection("SqlThunderstorm").Get<SqlThunderstormConfiguration>() ?? new SqlThunderstormConfiguration());
+                configuration.GetSection("SqlThunderstorm").Get<SqlThunderstormConfiguration>() ?? new SqlThunderstormConfiguration());
 
             try
             {
                 WriteFile(MapPasswords(seed, Encrypt));
-                _logger.LogInformation("Configuration file {FilePath} created from application settings", _filePath);
+                logger.LogInformation("Configuration file {FilePath} created from application settings", _filePath);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _logger.LogWarning(ex, "Configuration file {FilePath} could not be created; changes will not be persisted until it is writable", _filePath);
+                logger.LogWarning(ex, "Configuration file {FilePath} could not be created; changes will not be persisted until it is writable", _filePath);
             }
 
             return seed;
@@ -150,7 +148,7 @@ namespace SqlThunderstorm.Web.Services
                 }
                 catch (CryptographicException ex)
                 {
-                    _logger.LogWarning(ex, "A stored password could not be decrypted (Data Protection keys lost or changed); it has been cleared");
+                    logger.LogWarning(ex, "A stored password could not be decrypted (Data Protection keys lost or changed); it has been cleared");
                     result = null;
                 }
             }

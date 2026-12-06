@@ -1,7 +1,7 @@
 @model SqlThunderstorm.Web.Models.Home.LicensesViewModel
 
 @{
-    Translations.LicensesNamespace licenses = i18n.Licenses();
+    Translations.LicensesNamespace licenses = I18N.Licenses();
     ViewData["Title"] = await licenses.TitleAsync();
 }
 

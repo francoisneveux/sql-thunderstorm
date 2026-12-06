@@ -5,7 +5,7 @@
 @* One execution: header and scripts rendered here; the results themselves are embedded as JSON
    and rendered by sqlthunderstorm.js with the same engine as the Home page (modes, tabs, exports). *@
 @{
-    Translations.HistoryNamespace.ExecutionGroup text = i18n.History().Execution;
+    Translations.HistoryNamespace.ExecutionGroup text = I18N.History().Execution;
     ExecutionRecord execution = Model.Execution;
     DateTimeOffset expiresAt = execution.StartedAt + Model.Retention;
     var data = new
@@ -42,7 +42,7 @@
                 <span class="qs-dot @HistoryDisplay.StatusDotClass(script.Status, failed)"></span>
                 <span class="qs-history-script-name">@script.Source</span>
                 <span class="qs-settings-server-meta">
-                    <span>@await i18n.Common().DbCountAsync(script.Results.Count)@(failed > 0 ? $" · {await i18n.History().FailedCountAsync(failed)}" : "")</span>
+                    <span>@await I18N.Common().DbCountAsync(script.Results.Count)@(failed > 0 ? $" · {await I18N.History().FailedCountAsync(failed)}" : "")</span>
                     @if (script.Status != ExecutionStatus.Completed)
                     {
                         <span class="qs-history-status-@script.Status.ToString().ToLowerInvariant()">@(script.Status == ExecutionStatus.Stopped ? await text.StatusStoppedAsync() : await text.StatusFailedAsync())</span>

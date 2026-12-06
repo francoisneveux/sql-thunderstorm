@@ -1,7 +1,7 @@
-using System.ComponentModel.DataAnnotations;
 using I18Next.Net;
 using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Services;
+using System.ComponentModel.DataAnnotations;
 
 namespace SqlThunderstorm.Web.Models.History
 {
@@ -21,12 +21,12 @@ namespace SqlThunderstorm.Web.Models.History
         {
             List<ValidationResult> results = [];
             IExecutionHistoryStore historyStore = (IExecutionHistoryStore)validationContext.GetService(typeof(IExecutionHistoryStore))!;
-            II18Next i18n = (II18Next)validationContext.GetService(typeof(II18Next))!;
+            II18Next i18N = (II18Next)validationContext.GetService(typeof(II18Next))!;
             int retentionDays = (int)historyStore.Retention.TotalDays;
 
             if (!All && (Days is null || Days < 1 || Days > retentionDays))
             {
-                results.Add(new ValidationResult(i18n.History().Validation.PurgeDaysRange(max: retentionDays), [nameof(Days)]));
+                results.Add(new ValidationResult(i18N.History().Validation.PurgeDaysRange(max: retentionDays), [nameof(Days)]));
             }
 
             return results;

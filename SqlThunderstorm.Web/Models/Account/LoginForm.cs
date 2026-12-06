@@ -1,5 +1,5 @@
-using System.ComponentModel.DataAnnotations;
 using SqlThunderstorm.Web.Localization;
+using System.ComponentModel.DataAnnotations;
 
 namespace SqlThunderstorm.Web.Models.Account
 {

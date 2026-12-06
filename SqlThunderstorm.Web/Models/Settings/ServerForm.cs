@@ -1,6 +1,6 @@
-using System.ComponentModel.DataAnnotations;
-using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Domain.Entities;
+using SqlThunderstorm.Web.Localization;
+using System.ComponentModel.DataAnnotations;
 
 namespace SqlThunderstorm.Web.Models.Settings
 {
@@ -11,6 +11,7 @@ namespace SqlThunderstorm.Web.Models.Settings
 
         [Required(ErrorMessage = Translations.Keys.Settings.Validation.HostRequired)]
         [StringLength(253, ErrorMessage = Translations.Keys.Settings.Validation.HostLength)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)] // "" stays "" (rejected by [Required]): never null
         public required string HostName { get; init; }
 
         [Range(1, 65535, ErrorMessage = Translations.Keys.Settings.Validation.PortRange)]

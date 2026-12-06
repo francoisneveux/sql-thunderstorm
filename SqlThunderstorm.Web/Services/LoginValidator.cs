@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Extensions.Options;
 using SqlThunderstorm.Web.Models.Configuration;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace SqlThunderstorm.Web.Services
 {

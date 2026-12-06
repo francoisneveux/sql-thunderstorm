@@ -16,10 +16,10 @@ namespace SqlThunderstorm.Web.Test
         private static II18Next Create()
         {
             ServiceCollection services = new();
-            services.AddI18NextLocalization(i18n => LocalizationSetup.ConfigureTranslations(i18n));
-            II18Next i18n = services.BuildServiceProvider().GetRequiredService<II18Next>();
+            services.AddI18NextLocalization(i18N => LocalizationSetup.ConfigureTranslations(i18N));
+            II18Next i18N = services.BuildServiceProvider().GetRequiredService<II18Next>();
 
-            return i18n;
+            return i18N;
         }
     }
 }

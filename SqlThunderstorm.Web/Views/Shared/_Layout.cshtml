@@ -19,7 +19,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - @await i18n.Common().Layout.AppNameAsync()</title>
+    <title>@ViewData["Title"] - @await I18N.Common().Layout.AppNameAsync()</title>
     @* Apply the theme before the first paint (no dark-then-light flash between pages).
        Must stay in sync with applyTheme() in sqlthunderstorm.js. *@
     <script>
@@ -88,36 +88,36 @@
                 @if (showNavigation)
                 {
                     <div class="qs-sep"></div>
-                    <a class="qs-home" asp-area="" asp-controller="Home" asp-action="Index"><i class="bi bi-house-door"></i>@await i18n.Common().Layout.HomeAsync()</a>
-                    <a class="qs-home" asp-area="" asp-controller="History" asp-action="Index"><i class="bi bi-clock-history"></i>@await i18n.Common().Layout.HistoryAsync()</a>
+                    <a class="qs-home" asp-area="" asp-controller="Home" asp-action="Index"><i class="bi bi-house-door"></i>@await I18N.Common().Layout.HomeAsync()</a>
+                    <a class="qs-home" asp-area="" asp-controller="History" asp-action="Index"><i class="bi bi-clock-history"></i>@await I18N.Common().Layout.HistoryAsync()</a>
                 }
             </div>
             <div class="qs-header-right">
                 @if (canOpenSettings)
                 {
-                    <a class="qs-home" asp-area="" asp-controller="Settings" asp-action="Index"><i class="bi bi-gear"></i>@await i18n.Common().Layout.SettingsAsync()</a>
+                    <a class="qs-home" asp-area="" asp-controller="Settings" asp-action="Index"><i class="bi bi-gear"></i>@await I18N.Common().Layout.SettingsAsync()</a>
                 }
                 @if (showNavigation)
                 {
-                    <a class="qs-home" asp-area="" asp-controller="Home" asp-action="Licenses"><i class="bi bi-file-earmark-text"></i>@await i18n.Common().Layout.LicensesAsync()</a>
+                    <a class="qs-home" asp-area="" asp-controller="Home" asp-action="Licenses"><i class="bi bi-file-earmark-text"></i>@await I18N.Common().Layout.LicensesAsync()</a>
                 }
                 @if (authEnabled && signedIn)
                 {
-                    <span class="qs-user" id="currentUser"><i class="bi bi-person-circle"></i>@User.Identity!.Name<span class="qs-user-role">@(User.IsInRole(nameof(AuthRole.Admin)) ? await i18n.Common().Layout.RoleAdminAsync() : await i18n.Common().Layout.RoleUserAsync())</span></span>
+                    <span class="qs-user" id="currentUser"><i class="bi bi-person-circle"></i>@User.Identity!.Name<span class="qs-user-role">@(User.IsInRole(nameof(AuthRole.Admin)) ? await I18N.Common().Layout.RoleAdminAsync() : await I18N.Common().Layout.RoleUserAsync())</span></span>
                     <form class="qs-logout-form" method="post" asp-area="" asp-controller="Account" asp-action="Logout">
-                        <button type="submit" class="qs-logout-btn" id="logoutButton" title="@await i18n.Common().Layout.SignOutAsync()"><i class="bi bi-box-arrow-right"></i> @await i18n.Common().Layout.SignOutAsync()</button>
+                        <button type="submit" class="qs-logout-btn" id="logoutButton" title="@await I18N.Common().Layout.SignOutAsync()"><i class="bi bi-box-arrow-right"></i> @await I18N.Common().Layout.SignOutAsync()</button>
                     </form>
                 }
                 <div class="qs-theme-toggle">
-                    <button type="button" class="qs-theme-btn" data-theme-btn="system" title="@await i18n.Common().Layout.ThemeSystemAsync()"><i class="bi bi-circle-half"></i></button>
-                    <button type="button" class="qs-theme-btn" data-theme-btn="dark" title="@await i18n.Common().Layout.ThemeDarkAsync()"><i class="bi bi-moon-stars-fill"></i></button>
-                    <button type="button" class="qs-theme-btn" data-theme-btn="light" title="@await i18n.Common().Layout.ThemeLightAsync()"><i class="bi bi-sun-fill"></i></button>
+                    <button type="button" class="qs-theme-btn" data-theme-btn="system" title="@await I18N.Common().Layout.ThemeSystemAsync()"><i class="bi bi-circle-half"></i></button>
+                    <button type="button" class="qs-theme-btn" data-theme-btn="dark" title="@await I18N.Common().Layout.ThemeDarkAsync()"><i class="bi bi-moon-stars-fill"></i></button>
+                    <button type="button" class="qs-theme-btn" data-theme-btn="light" title="@await I18N.Common().Layout.ThemeLightAsync()"><i class="bi bi-sun-fill"></i></button>
                 </div>
                 @* Language menu: the choice is saved in localStorage by initLanguageMenu() (sqlthunderstorm.js), then the
                    link opens the same page with the other language prefix. *@
                 <div class="dropdown qs-lang">
                     <button type="button" class="qs-lang-btn" id="languageButton" data-bs-toggle="dropdown" aria-expanded="false"
-                            title="@await i18n.Common().Layout.LanguageAsync()" aria-label="@await i18n.Common().Layout.LanguageAsync()">
+                            title="@await I18N.Common().Layout.LanguageAsync()" aria-label="@await I18N.Common().Layout.LanguageAsync()">
                         <img class="qs-flag" src="@Url.Content(language.FlagPath)" alt="@language.NativeName" />
                         <i class="bi bi-chevron-down qs-lang-caret"></i>
                     </button>

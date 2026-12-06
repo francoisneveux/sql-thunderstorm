@@ -1,8 +1,8 @@
+using NpgsqlTypes;
+using SqlThunderstorm.Infrastructure.PostgreSql.Service;
 using System.Collections;
 using System.Net;
 using System.Numerics;
-using NpgsqlTypes;
-using SqlThunderstorm.Infrastructure.PostgreSql.Service;
 
 namespace SqlThunderstorm.Infrastructure.PostgreSql.Test
 {

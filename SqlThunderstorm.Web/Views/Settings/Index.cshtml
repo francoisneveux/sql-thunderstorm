@@ -6,8 +6,8 @@
 @using SqlThunderstorm.Web.Services
 
 @{
-    Translations.SettingsNamespace settings = i18n.Settings();
-    Translations.CommonNamespace common = i18n.Common();
+    Translations.SettingsNamespace settings = I18N.Settings();
+    Translations.CommonNamespace common = I18N.Common();
     ViewData["Title"] = await settings.TitleAsync();
     string? message = TempData[SettingsController.MessageTempDataKey] as string;
     bool hasErrors = !ViewData.ModelState.IsValid;
@@ -145,13 +145,13 @@
                                 <input type="hidden" name="q" value="@Model.Filter" />
                                 <div class="modal-header">
                                     <h5 class="modal-title" id="deleteGroupModalLabel">@await settings.DeleteGroupTitleAsync()</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
                                 </div>
                                 <div class="modal-body">
                                     @await settings.DeleteGroupPromptAsync(group: groupEditor.OriginalName ?? "", environments: await settings.EnvironmentCountAsync(Model.GroupEditorEnvironmentCount))
                                 </div>
                                 <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CancelAsync()</button>
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
                                     <button type="submit" class="btn btn-danger">@await common.DeleteAsync()</button>
                                 </div>
                             </form>
@@ -362,7 +362,7 @@
                                 <div class="modal-content">
                                     <div class="modal-header">
                                         <h5 class="modal-title" id="browseDatabasesModalLabel">@await settings.DatabasesOnAsync(server: browsedTitle)</h5>
-                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
                                     </div>
                                     <div class="modal-body">
                                         @if (browse.ErrorMessage is not null)
@@ -399,7 +399,7 @@
                                         }
                                     </div>
                                     <div class="modal-footer">
-                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CloseAsync()</button>
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CloseAsync()</button>
                                         @if (addable > 0)
                                         {
                                             <button type="submit" class="btn btn-primary" formaction="@addSelectedUrl"><i class="bi bi-plus-lg"></i> @await settings.AddSelectedAsync()</button>
@@ -421,13 +421,13 @@
                                 <input type="hidden" name="q" value="@Model.Filter" />
                                 <div class="modal-header">
                                     <h5 class="modal-title" id="deleteEnvironmentModalLabel">@await settings.DeleteEnvironmentTitleAsync()</h5>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await i18n.Common().CloseAsync()"></button>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await I18N.Common().CloseAsync()"></button>
                                 </div>
                                 <div class="modal-body">
                                     @await settings.DeleteEnvironmentPromptAsync(environment: editor.OriginalName ?? "", group: editor.OriginalGroup ?? "", servers: await settings.ServerCountAsync(environment.Servers.Count))
                                 </div>
                                 <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await i18n.Common().CancelAsync()</button>
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await I18N.Common().CancelAsync()</button>
                                     <button type="submit" class="btn btn-danger">@await common.DeleteAsync()</button>
                                 </div>
                             </form>

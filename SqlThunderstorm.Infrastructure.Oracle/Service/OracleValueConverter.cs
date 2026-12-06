@@ -1,7 +1,7 @@
+using Oracle.ManagedDataAccess.Types;
 using System.Collections;
 using System.Globalization;
 using System.Text.Json;
-using Oracle.ManagedDataAccess.Types;
 
 namespace SqlThunderstorm.Infrastructure.Oracle.Service
 {

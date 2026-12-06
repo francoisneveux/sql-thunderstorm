@@ -20,7 +20,7 @@ namespace SqlThunderstorm.Web.Hubs
         DatabaseResolver resolver,
         IExecutionHistoryStore historyStore,
         TimeProvider timeProvider,
-        II18Next i18n) : Hub
+        II18Next i18N) : Hub
     {
         /// <summary>
         /// Language of the connection (<c>?culture=</c> of the hub URL, read by the request localization middleware):
@@ -60,7 +60,7 @@ namespace SqlThunderstorm.Web.Hubs
             (List<EnvironmentConfiguration> Environments, List<(Database Database, string Environment)> Databases)? resolved = resolver.Resolve(group, environments);
             if (resolved is null)
             {
-                await Clients.Caller.SendAsync("ExecutionError", await i18n.Home().Execution.NoDatabasesAsync(language: Language));
+                await Clients.Caller.SendAsync("ExecutionError", await i18N.Home().Execution.NoDatabasesAsync(language: Language));
                 return;
             }
 
@@ -86,7 +86,7 @@ namespace SqlThunderstorm.Web.Hubs
                         Server = dr.Database.Server.HostName,
                         Message = dr.ErrorMessage
                             ?? (dr.RecordsAffected.HasValue
-                                ? i18n.Results().RowsAffected(dr.RecordsAffected.Value, language: language)
+                                ? i18N.Results().RowsAffected(dr.RecordsAffected.Value, language: language)
                                 : null),
                         IsError = dr.ErrorMessage is not null,
                         Tables = dr.Tables,
