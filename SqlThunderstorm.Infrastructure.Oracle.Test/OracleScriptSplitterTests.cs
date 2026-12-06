@@ -91,9 +91,18 @@ namespace SqlThunderstorm.Infrastructure.Oracle.Test
         [InlineData("CREATE OR REPLACE VIEW", false)]
         [InlineData("WITH cte", false)]
         [InlineData("SELECT", false)]
+        [InlineData("-- header\ncreate /* x */ or replace\n  procedure p", true)]
+        [InlineData("BEGIN_DATE", false)]
+        [InlineData("CREATE TYPE$X", false)]
         public void IsPlSql_RecognizesPlSqlStatements(string leadingWords, bool expected)
         {
-            Assert.Equal(expected, OracleScriptSplitter.IsPlSql(leadingWords.ToUpperInvariant().Split(' ')));
+            Assert.Equal(expected, OracleScriptSplitter.IsPlSql(leadingWords));
+        }
+
+        [Fact]
+        public void Split_QInsideAWord_IsNotAlternativeQuoting()
+        {
+            Assert.Equal(["SELECT irq'a;' FROM dual", "SELECT 2 FROM dual"], OracleScriptSplitter.Split("SELECT irq'a;' FROM dual; SELECT 2 FROM dual"));
         }
     }
 }
