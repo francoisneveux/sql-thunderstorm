@@ -13,6 +13,13 @@
     bool canOpenSettings = showNavigation && (await AuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)).Succeeded;
     AppLanguage language = AppLanguages.Current;
     string requestQuery = Context.Request.QueryString.Value ?? "";
+    string? currentController = ViewContext.RouteData.Values["controller"] as string;
+    string? currentAction = ViewContext.RouteData.Values["action"] as string;
+
+    // Header link of the page being shown: highlighted (.is-active) and announced (aria-current)
+    bool IsCurrent(string controller, string? action) =>
+        string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
+        && (action is null || string.Equals(currentAction, action, StringComparison.OrdinalIgnoreCase));
 }
 <!DOCTYPE html>
 <html lang="@language.Code">
@@ -78,28 +85,30 @@
 
         <header class="qs-header">
             <div class="qs-header-left">
-                @* One logo per theme, shown/hidden by CSS on html[data-theme] (sqlthunderstorm-theme.css) *@
-                <img class="qs-logo qs-logo-dark" src="~/img/logo-mark-dark.svg" asp-append-version="true" alt="" />
-                <img class="qs-logo qs-logo-light" src="~/img/logo-mark-light.svg" asp-append-version="true" alt="" />
-                <div class="qs-brand">
-                    <span class="qs-title">SQL <span class="qs-title-accent">Thunderstorm</span></span>
-                    <span class="qs-version">@(appVersion is null ? "" : $"v{appVersion}")</span>
-                </div>
+                @* Logo and title lead to Home. One logo per theme, shown/hidden by CSS on html[data-theme] (sqlthunderstorm-theme.css) *@
+                <a class="qs-brand-link" asp-area="" asp-controller="Home" asp-action="Index">
+                    <img class="qs-logo qs-logo-dark" src="~/img/logo-mark-dark.svg" asp-append-version="true" alt="" />
+                    <img class="qs-logo qs-logo-light" src="~/img/logo-mark-light.svg" asp-append-version="true" alt="" />
+                    <span class="qs-brand">
+                        <span class="qs-title">SQL <span class="qs-title-accent">Thunderstorm</span></span>
+                        <span class="qs-version">@(appVersion is null ? "" : $"v{appVersion}")</span>
+                    </span>
+                </a>
                 @if (showNavigation)
                 {
                     <div class="qs-sep"></div>
-                    <a class="qs-home" asp-area="" asp-controller="Home" asp-action="Index"><i class="bi bi-house-door"></i>@await I18N.Common().Layout.HomeAsync()</a>
-                    <a class="qs-home" asp-area="" asp-controller="History" asp-action="Index"><i class="bi bi-clock-history"></i>@await I18N.Common().Layout.HistoryAsync()</a>
+                    <a class="qs-nav-link @(IsCurrent("Home", "Index") ? "is-active" : "")" aria-current="@(IsCurrent("Home", "Index") ? "page" : null)" asp-area="" asp-controller="Home" asp-action="Index"><i class="bi bi-house-door"></i>@await I18N.Common().Layout.HomeAsync()</a>
+                    <a class="qs-nav-link @(IsCurrent("History", null) ? "is-active" : "")" aria-current="@(IsCurrent("History", null) ? "page" : null)" asp-area="" asp-controller="History" asp-action="Index"><i class="bi bi-clock-history"></i>@await I18N.Common().Layout.HistoryAsync()</a>
                 }
             </div>
             <div class="qs-header-right">
                 @if (canOpenSettings)
                 {
-                    <a class="qs-home" asp-area="" asp-controller="Settings" asp-action="Index"><i class="bi bi-gear"></i>@await I18N.Common().Layout.SettingsAsync()</a>
+                    <a class="qs-nav-link @(IsCurrent("Settings", null) ? "is-active" : "")" aria-current="@(IsCurrent("Settings", null) ? "page" : null)" asp-area="" asp-controller="Settings" asp-action="Index"><i class="bi bi-gear"></i>@await I18N.Common().Layout.SettingsAsync()</a>
                 }
                 @if (showNavigation)
                 {
-                    <a class="qs-home" asp-area="" asp-controller="Home" asp-action="Licenses"><i class="bi bi-file-earmark-text"></i>@await I18N.Common().Layout.LicensesAsync()</a>
+                    <a class="qs-nav-link @(IsCurrent("Home", "Licenses") ? "is-active" : "")" aria-current="@(IsCurrent("Home", "Licenses") ? "page" : null)" asp-area="" asp-controller="Home" asp-action="Licenses"><i class="bi bi-file-earmark-text"></i>@await I18N.Common().Layout.LicensesAsync()</a>
                 }
                 @if (authEnabled && signedIn)
                 {
