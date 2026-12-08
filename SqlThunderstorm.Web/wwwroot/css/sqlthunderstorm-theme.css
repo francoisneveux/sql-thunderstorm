@@ -299,7 +299,7 @@ h1, h2, h3, h4, h5, h6, .card-title {
     --success: #34d399; --error: #f87171; --warning: #fbbf24; --caution: #fb923c;
     --row-border: #131a24; --server-header-bg: #131a24; --server-header-border: #232d3a;
     --highlight-bg: rgba(79,209,255,0.08); --highlight-border: rgba(79,209,255,0.35);
-    --error-bg: rgba(248,113,113,0.06);
+    --error-bg: rgba(248,113,113,0.06); --error-row-bg: rgba(248,113,113,0.2);
     --code-keyword: #c586c0; --code-ident: #4fc1ff; --code-text: #d4d4d4;
     --execute-text: #05070a;
     --top-gradient: linear-gradient(90deg,#4fd1ff 0%,rgba(79,209,255,0.15) 35%,transparent 60%);
@@ -313,7 +313,7 @@ html[data-theme="light"] {
     --success: #0f9d63; --error: #d9363e; --warning: #b5820a; --caution: #ea580c;
     --row-border: #e8ecf1; --server-header-bg: #eef1f4; --server-header-border: #d7dde5;
     --highlight-bg: rgba(0,119,182,0.06); --highlight-border: rgba(0,119,182,0.35);
-    --error-bg: rgba(217,54,62,0.06);
+    --error-bg: rgba(217,54,62,0.06); --error-row-bg: rgba(217,54,62,0.1);
     --code-keyword: #af00db; --code-ident: #267f99; --code-text: #383a42;
     --execute-text: #ffffff;
     --top-gradient: linear-gradient(90deg,#0077b6 0%,rgba(0,119,182,0.15) 35%,transparent 60%);
@@ -521,6 +521,9 @@ body.qs-resizing { cursor: col-resize; user-select: none; }
     letter-spacing: 0.06em; cursor: pointer;
 }
 .qs-btn-sm:hover { border-color: var(--accent); color: var(--accent); }
+.qs-errors-filter { display: flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; user-select: none; }
+.qs-errors-filter .form-check-input { margin: 0; width: 11px; height: 11px; cursor: pointer; }
+.qs-errors-filter:has(input:checked) { border-color: var(--error); color: var(--error); background: color-mix(in srgb, var(--error) 12%, transparent); }
 .qs-result-toggle { display: flex; border: 1px solid var(--border-bright); overflow: hidden; }
 .qs-result-toggle .qs-tab { border-bottom: none; border-right: 1px solid var(--border-bright); }
 .qs-result-toggle .qs-tab:last-child { border-right: none; }
@@ -567,6 +570,9 @@ body.qs-resizing { cursor: col-resize; user-select: none; }
 .qs-dot-error { background: var(--error); }
 .qs-dot-running { background: var(--warning); animation: qs-pulse 1s ease-in-out infinite; }
 .qs-row-pending td { color: var(--text-faint); }
+/* Failed target (GROUPED mode): the whole row in red, so it stands out among the successful ones */
+.qs-row-error td { color: var(--error); background: var(--error-row-bg); }
+.qs-row-error td:first-child { box-shadow: inset 3px 0 0 var(--error); }
 
 .qs-arrow { display: inline-block; transition: transform 0.15s; }
 .qs-server-count { color: var(--text-dim); }

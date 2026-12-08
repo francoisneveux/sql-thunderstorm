@@ -1,6 +1,8 @@
 {
   "grouped": "GROUPÉ",
   "detail": "DÉTAIL",
+  "errorsOnly": "ERREURS SEULEMENT",
+  "errorsOnlyTitle": "N'afficher que les bases où le script a échoué",
   "copy": "COPIER",
   "copyTitle": "Copier dans le presse-papiers (se colle en tableau dans Excel, Outlook, Teams)",
   "awaitingExecution": "En attente d'exécution",
@@ -11,6 +13,7 @@
     "slowestDatabase": "Base la plus lente : {{duration}}",
     "resultSet": "RÉSULTAT {{number}}",
     "noRows": "Aucune ligne renvoyée",
+    "noErrors": "Aucune erreur",
     "running": "en cours…",
     "summary": "{{rows}} sur {{targets}}",
     "summaryRunning": "{{running}} en cours",

@@ -1,6 +1,8 @@
 {
   "grouped": "GROUPED",
   "detail": "DETAIL",
+  "errorsOnly": "ERRORS ONLY",
+  "errorsOnlyTitle": "Show only the databases where the script failed",
   "copy": "COPY",
   "copyTitle": "Copy to clipboard (pastes as table in Excel, Outlook, Teams)",
   "awaitingExecution": "Awaiting execution",
@@ -10,6 +12,7 @@
     "slowestDatabase": "Slowest database: {{duration}}",
     "resultSet": "RESULT {{number}}",
     "noRows": "No rows returned",
+    "noErrors": "No errors",
     "running": "running…",
     "summary": "{{rows}} from {{targets}}",
     "summaryRunning": "{{running}} running",
