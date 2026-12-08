@@ -53,18 +53,19 @@
 
         <section class="qs-main">
             <div class="qs-tabs">
-                <button class="qs-tab" id="tab-file" data-tab="file" onclick="switchTab('file')">@await home.TabFilesAsync()</button>
-                <button class="qs-tab active" data-tab="results" onclick="switchTab('results')">@await home.TabResultsAsync()</button>
+                @* FILES is the default tab: no switch after load. Its editor is hidden by renderFilesList() when there is no script *@
+                <button class="qs-tab active" id="tab-file" data-tab="file" onclick="switchTab('file')">@await home.TabFilesAsync()</button>
+                <button class="qs-tab" data-tab="results" onclick="switchTab('results')">@await home.TabResultsAsync()</button>
             </div>
 
-            <div class="qs-editor-area is-hidden" data-tab-content="file">
+            <div class="qs-editor-area" data-tab-content="file">
                 <div class="qs-editor-tabs" id="editor-tabs"></div>
                 <div class="qs-editor-container">
                     <div id="editor" class="qs-editor"></div>
                 </div>
             </div>
 
-            <div class="qs-results-area" data-tab-content="results">
+            <div class="qs-results-area is-hidden" data-tab-content="results">
                 <partial name="_ResultsPanel" />
             </div>
         </section>

@@ -226,7 +226,6 @@ document.addEventListener('DOMContentLoaded', function () {
     initHistory();
     initBrowseDatabases();
     initPanelResizers();
-    switchTab('fileNoun');
 
     if (window.aspnetValidation) {
         const v = new aspnetValidation.ValidationService();
@@ -267,9 +266,11 @@ function renderFilesList(files) {
         filesList.appendChild(li);
     });
 
+    // The editor is shown while the FILES tab is active (the default, server-rendered), unless there is no script
     const editorArea = document.querySelector('[data-tab-content="file"]');
-    if (editorArea) {
-        editorArea.classList.toggle('is-hidden', files.length === 0 || editorArea.dataset.tabContent !== activeTab);
+    const fileTab = document.querySelector('[data-tab="file"]');
+    if (editorArea && fileTab) {
+        editorArea.classList.toggle('is-hidden', files.length === 0 || !fileTab.classList.contains('active'));
     }
 }
 
@@ -396,7 +397,7 @@ function renderEditorTabs() {
 
 function updateCurrentFileDisplay(filename) {
     if (filename) {
-        switchTab('fileNoun');
+        switchTab('file');
     } else {
         switchTab('results');
     }
@@ -673,10 +674,17 @@ function renderResultTabs() {
     }).join('');
 }
 
+// "Errors only" checkbox of the results toolbar (_ResultsPanel.cshtml)
+function isErrorsOnly() {
+    return document.getElementById('errorsOnlyFilter')?.checked === true;
+}
+
+// Results of the active file tab, only the failed ones when "Errors only" is checked.
+// Used by both display modes and by the exports (CSV, JSON, XLSX, COPY).
 function getFilteredResults(results) {
-    return activeResultFile
-        ? results.filter(r => r.source === activeResultFile)
-        : results;
+    const errorsOnly = isErrorsOnly();
+    return results.filter(r =>
+        (!activeResultFile || r.source === activeResultFile) && (!errorsOnly || r.isError));
 }
 
 function getResultSetCount(results) {
@@ -718,9 +726,11 @@ function renderResults(results) {
     const container = document.getElementById('results-container');
     if (!container) return;
 
-    const pending = getPendingTargets(activeResultFile);
+    const running = getPendingTargets(activeResultFile);
+    // A database still running has not failed: hidden while "Errors only" is checked
+    const pending = isErrorsOnly() ? [] : running;
 
-    if ((!results || results.length === 0) && pending.length === 0) {
+    if ((!results || results.length === 0) && running.length === 0) {
         renderResultSetTabs([]);
         container.innerHTML = `
             <div class="qs-empty-state">
@@ -735,7 +745,13 @@ function renderResults(results) {
     if (activeResultSet >= setCount) activeResultSet = Math.max(0, setCount - 1);
     renderResultSetTabs(filtered);
 
-    if (resultMode === 'grouped') {
+    if (isErrorsOnly() && filtered.length === 0) {
+        container.innerHTML = `
+            <div class="qs-empty-state">
+                <span class="qs-empty-icon bi bi-check-circle"></span>
+                <span>${escapeHtml(message('noErrors'))}</span>
+            </div>`;
+    } else if (resultMode === 'grouped') {
         renderGrouped(container, filtered, pending);
     } else {
         renderIndividual(container, filtered, pending);
@@ -831,7 +847,10 @@ function renderGrouped(container, results, pending = []) {
                 : (row[c] ?? null);
             return `<td>${val === null ? '<span class="qs-null">NULL</span>' : escapeHtml(String(val))}</td>`;
         }).join('');
-        return `<tr${row.__status === 'running' ? ' class="qs-row-pending"' : ''}>${cells}</tr>`;
+        const rowClass = row.__status === 'running' ? ' class="qs-row-pending"'
+            : row.__status === 'error' ? ' class="qs-row-error"'
+            : '';
+        return `<tr${rowClass}>${cells}</tr>`;
     }).join('');
 
     container.innerHTML = `

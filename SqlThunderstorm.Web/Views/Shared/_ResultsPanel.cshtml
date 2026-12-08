@@ -8,6 +8,11 @@
         <button class="qs-tab active" data-result-mode="grouped" onclick="toggleResultMode('grouped')">@await results.GroupedAsync()</button>
         <button class="qs-tab" data-result-mode="individual" onclick="toggleResultMode('individual')">@await results.DetailAsync()</button>
     </div>
+    @* Shows only the failed databases, in both modes and in the exports (getFilteredResults in sqlthunderstorm.js) *@
+    <label class="qs-btn-sm qs-errors-filter" title="@await results.ErrorsOnlyTitleAsync()">
+        <input class="form-check-input" type="checkbox" id="errorsOnlyFilter" onchange="renderResults(lastResults)" />
+        @await results.ErrorsOnlyAsync()
+    </label>
     <div class="qs-export-group">
         <button class="qs-btn-sm" onclick="exportCSV()">CSV</button>
         <button class="qs-btn-sm" onclick="exportJSON()">JSON</button>
