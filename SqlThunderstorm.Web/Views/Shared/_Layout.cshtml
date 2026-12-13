@@ -1,12 +1,11 @@
 ﻿@using Microsoft.AspNetCore.Authorization
-@using Microsoft.Extensions.Options
 @using SqlThunderstorm.Web.Models.Configuration
 @using SqlThunderstorm.Web.Services
-@inject IOptions<AuthOptions> AuthOptions
+@inject AuthState AuthState
 @inject IAuthorizationService AuthorizationService
 @{
     string? appVersion = AppVersion.Current;
-    bool authEnabled = AuthOptions.Value.Enabled;
+    bool authEnabled = AuthState.IsEnabled;
     bool signedIn = User.Identity?.IsAuthenticated == true;
     // With the authentication on, the navigation is hidden until the user is signed in (login page)
     bool showNavigation = !authEnabled || signedIn;
@@ -104,7 +103,15 @@
             <div class="qs-header-right">
                 @if (canOpenSettings)
                 {
-                    <a class="qs-nav-link @(IsCurrent("Settings", null) ? "is-active" : "")" aria-current="@(IsCurrent("Settings", null) ? "page" : null)" asp-area="" asp-controller="Settings" asp-action="Index"><i class="bi bi-gear"></i>@await I18N.Common().Layout.SettingsAsync()</a>
+                    @* Settings menu: environments (SettingsController) and login accounts (UsersController) *@
+                    bool onSettings = IsCurrent("Settings", null) || IsCurrent("Users", null);
+                    <div class="dropdown qs-nav-menu">
+                        <button type="button" class="qs-nav-link @(onSettings ? "is-active" : "")" id="settingsMenuButton" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-gear"></i>@await I18N.Common().Layout.SettingsAsync()<i class="bi bi-chevron-down qs-lang-caret"></i></button>
+                        <ul class="dropdown-menu dropdown-menu-end qs-lang-menu">
+                            <li><a class="dropdown-item qs-lang-item @(IsCurrent("Settings", null) ? "active" : "")" aria-current="@(IsCurrent("Settings", null) ? "page" : null)" asp-area="" asp-controller="Settings" asp-action="Index"><i class="bi bi-collection"></i> @await I18N.Common().Layout.SettingsEnvironmentsAsync()</a></li>
+                            <li><a class="dropdown-item qs-lang-item @(IsCurrent("Users", null) ? "active" : "")" aria-current="@(IsCurrent("Users", null) ? "page" : null)" asp-area="" asp-controller="Users" asp-action="Index"><i class="bi bi-people"></i> @await I18N.Common().Layout.SettingsUsersAsync()</a></li>
+                        </ul>
+                    </div>
                 }
                 @if (showNavigation)
                 {

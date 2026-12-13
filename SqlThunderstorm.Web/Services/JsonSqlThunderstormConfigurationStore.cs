@@ -52,10 +52,15 @@ namespace SqlThunderstorm.Web.Services
             await _saveLock.WaitAsync(cancellationToken);
             try
             {
-                SqlThunderstormConfiguration current = update(Current);
-                WriteFile(MapPasswords(current, Encrypt));
-                _current = current;
-                logger.LogInformation("Configuration saved to {FilePath}", _filePath);
+                SqlThunderstormConfiguration before = Current;
+                SqlThunderstormConfiguration current = update(before);
+                // An update that returns the same instance (a refused change) writes nothing
+                if (!ReferenceEquals(current, before))
+                {
+                    WriteFile(MapPasswords(current, Encrypt));
+                    _current = current;
+                    logger.LogInformation("Configuration saved to {FilePath}", _filePath);
+                }
             }
             finally
             {
@@ -96,14 +101,26 @@ namespace SqlThunderstorm.Web.Services
             }
 
             logger.LogInformation("Configuration loaded from {FilePath}", _filePath);
+            SqlThunderstormConfiguration completed = Complete(stored);
 
-            return MapPasswords(Complete(stored), Decrypt);
+            // Users is null when the file has none, despite its non-nullable type (required is off when reading)
+            // ReSharper disable once ConditionalAccessQualifierIsNonNullableAccordingToAPIContract, ConstantNullCoalescingCondition
+            int droppedAccounts = (stored.Users?.Length ?? 0) - completed.Users.Length;
+            if (droppedAccounts > 0)
+            {
+                logger.LogWarning("{Count} account(s) of {FilePath} ignored: Id, Username, PasswordHash, SecurityStamp and ConcurrencyStamp are all required. {State}",
+                    droppedAccounts, _filePath, completed.Users.Length == 0 ? "No account is left: the application is PUBLIC." : "");
+            }
+
+            return MapPasswords(completed, Decrypt);
         }
 
         private SqlThunderstormConfiguration Seed()
         {
-            SqlThunderstormConfiguration seed = Complete(
+            SqlThunderstormConfiguration fromSettings = Complete(
                 configuration.GetSection("SqlThunderstorm").Get<SqlThunderstormConfiguration>() ?? Empty());
+            // Accounts are only created in Settings > Users, never by configuration or environment variables
+            SqlThunderstormConfiguration seed = new() { Groups = fromSettings.Groups, Users = [] };
 
             try
             {
@@ -162,7 +179,7 @@ namespace SqlThunderstorm.Web.Services
 
         private static SqlThunderstormConfiguration Empty()
         {
-            return new SqlThunderstormConfiguration { Groups = [] };
+            return new SqlThunderstormConfiguration { Groups = [], Users = [] };
         }
 
         private static void MakePropertiesOptional(JsonTypeInfo typeInfo)
@@ -176,33 +193,43 @@ namespace SqlThunderstorm.Web.Services
         /// <summary>
         /// Replaces the lists the JSON file or the configuration section left out (null despite the
         /// non-nullable types: neither the deserializer nor the binder runs the constructor checks) with empty ones.
-        /// A missing Engine is already <see cref="Domain.Entities.DatabaseEngine.SqlServer"/> (value 0).
+        /// An account without id, name, hash or stamps (typed by hand) is dropped, with a warning. A missing Engine is already <see cref="SqlThunderstorm.Domain.Entities.DatabaseEngine.SqlServer"/> (value 0).
         /// </summary>
+        // The lists are null when the file or the section leaves them out, despite their non-nullable types
+        // ReSharper disable ConstantNullCoalescingCondition
         private static SqlThunderstormConfiguration Complete(SqlThunderstormConfiguration source)
         {
             SqlThunderstormConfiguration result = new()
             {
-                Groups = (source.Groups ?? []).Select(group => new GroupConfiguration
+                Groups = (source.Groups).Select(group => new GroupConfiguration
                 {
                     Name = group.Name,
-                    Environments = (group.Environments ?? []).Select(environment => new EnvironmentConfiguration
+                    Environments = (group.Environments).Select(environment => new EnvironmentConfiguration
                     {
                         Name = environment.Name,
-                        Servers = (environment.Servers ?? []).Select(server => new ServerConfiguration
+                        Servers = (environment.Servers).Select(server => new ServerConfiguration
                         {
                             Engine = server.Engine,
                             HostName = server.HostName,
                             Port = server.Port,
                             DefaultUserName = server.DefaultUserName,
                             DefaultPassword = server.DefaultPassword,
-                            Databases = server.Databases ?? []
+                            Databases = server.Databases
                         }).ToArray()
                     }).ToArray()
-                }).ToArray()
+                }).ToArray(),
+                Users = (source.Users)
+                    .Where(user => !string.IsNullOrEmpty(user.Id)
+                        && !string.IsNullOrWhiteSpace(user.Username)
+                        && !string.IsNullOrEmpty(user.PasswordHash)
+                        && !string.IsNullOrEmpty(user.SecurityStamp)
+                        && !string.IsNullOrEmpty(user.ConcurrencyStamp))
+                    .ToArray()
             };
 
             return result;
         }
+        // ReSharper restore ConstantNullCoalescingCondition
 
         private static SqlThunderstormConfiguration MapPasswords(SqlThunderstormConfiguration source, Func<string?, string?> map)
         {
@@ -229,7 +256,9 @@ namespace SqlThunderstorm.Web.Services
                             }).ToArray()
                         }).ToArray()
                     }).ToArray()
-                }).ToArray()
+                }).ToArray(),
+                // Login accounts keep their hash as is: it is not reversible, so there is nothing to encrypt
+                Users = source.Users
             };
 
             return result;

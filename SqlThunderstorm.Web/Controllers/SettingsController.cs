@@ -28,7 +28,9 @@ namespace SqlThunderstorm.Web.Controllers
     {
         public const string MessageTempDataKey = "SettingsMessage";
         private const int DefaultSqlServerPort = 1433;
-        private const string EnvironmentPrefix = "Environment";
+        // The forms post with the names of the view model (Editor.Environment.Name...): their tag helpers bind and show errors
+        private const string EditorPrefix = nameof(SettingsViewModel.Editor);
+        private const string EnvironmentPrefix = $"{EditorPrefix}.{nameof(EnvironmentEditForm.Environment)}";
 
         private readonly Translations.SettingsNamespace _text = i18N.Settings();
 
@@ -96,7 +98,7 @@ namespace SqlThunderstorm.Web.Controllers
         // ---------------------------------------------------------------- groups
 
         [HttpPost]
-        public async Task<IActionResult> SaveGroup(GroupEditForm form, string? q, CancellationToken cancellationToken)
+        public async Task<IActionResult> SaveGroup([Bind(Prefix = nameof(SettingsViewModel.GroupEditor))] GroupEditForm form, string? q, CancellationToken cancellationToken)
         {
             IActionResult result;
             string name = form.Name.Trim();
@@ -106,7 +108,7 @@ namespace SqlThunderstorm.Web.Controllers
                 && FindGroup(configurationStore.Current.Groups, name) is not null;
             if (nameTaken)
             {
-                ModelState.AddModelError(nameof(GroupEditForm.Name), await _text.GroupExistsAsync(name: name));
+                ModelState.AddModelError($"{nameof(SettingsViewModel.GroupEditor)}.{nameof(GroupEditForm.Name)}", await _text.GroupExistsAsync(name: name));
             }
 
             if (ModelState.IsValid)
@@ -114,13 +116,15 @@ namespace SqlThunderstorm.Web.Controllers
                 await configurationStore.UpdateAsync(current => form.OriginalName is null
                     ? new SqlThunderstormConfiguration
                     {
-                        Groups = [.. current.Groups, new GroupConfiguration { Name = name, Environments = [] }]
+                        Groups = [.. current.Groups, new GroupConfiguration { Name = name, Environments = [] }],
+                        Users = current.Users
                     }
                     : new SqlThunderstormConfiguration
                     {
                         Groups = current.Groups
                             .Select(g => SameName(g.Name, form.OriginalName) ? new GroupConfiguration { Name = name, Environments = g.Environments } : g)
-                            .ToArray()
+                            .ToArray(),
+                        Users = current.Users
                     },
                     cancellationToken);
                 TempData[MessageTempDataKey] = await _text.GroupSavedAsync(name: name);
@@ -140,7 +144,8 @@ namespace SqlThunderstorm.Web.Controllers
             await configurationStore.UpdateAsync(
                 current => new SqlThunderstormConfiguration
                 {
-                    Groups = current.Groups.Where(g => !SameName(g.Name, originalName)).ToArray()
+                    Groups = current.Groups.Where(g => !SameName(g.Name, originalName)).ToArray(),
+                    Users = current.Users
                 },
                 cancellationToken);
             TempData[MessageTempDataKey] = await _text.GroupDeletedAsync(name: originalName);
@@ -151,7 +156,7 @@ namespace SqlThunderstorm.Web.Controllers
         // ---------------------------------------------------------------- environments
 
         [HttpPost]
-        public async Task<IActionResult> Save(EnvironmentEditForm form, string? q, CancellationToken cancellationToken)
+        public async Task<IActionResult> Save([Bind(Prefix = nameof(SettingsViewModel.Editor))] EnvironmentEditForm form, string? q, CancellationToken cancellationToken)
         {
             IActionResult result;
 
@@ -188,7 +193,7 @@ namespace SqlThunderstorm.Web.Controllers
         }
 
         [HttpPost]
-        public IActionResult AddServer(EnvironmentEditForm form, string? q)
+        public IActionResult AddServer([Bind(Prefix = nameof(SettingsViewModel.Editor))] EnvironmentEditForm form, string? q)
         {
             int newIndex = form.Environment.Servers.Count;
 
@@ -196,13 +201,13 @@ namespace SqlThunderstorm.Web.Controllers
         }
 
         [HttpPost]
-        public IActionResult RemoveServer(EnvironmentEditForm form, string? q, int server)
+        public IActionResult RemoveServer([Bind(Prefix = nameof(SettingsViewModel.Editor))] EnvironmentEditForm form, string? q, int server)
         {
             return Edit(form, q, [], env => env with { Servers = RemoveAt(env.Servers, server) });
         }
 
         [HttpPost]
-        public IActionResult AddDatabase(EnvironmentEditForm form, string? q, int server)
+        public IActionResult AddDatabase([Bind(Prefix = nameof(SettingsViewModel.Editor))] EnvironmentEditForm form, string? q, int server)
         {
             return Edit(form, q, [server], env => env with
             {
@@ -211,7 +216,7 @@ namespace SqlThunderstorm.Web.Controllers
         }
 
         [HttpPost]
-        public IActionResult RemoveDatabase(EnvironmentEditForm form, string? q, int server, int database)
+        public IActionResult RemoveDatabase([Bind(Prefix = nameof(SettingsViewModel.Editor))] EnvironmentEditForm form, string? q, int server, int database)
         {
             return Edit(form, q, [server], env => env with
             {
@@ -222,7 +227,7 @@ namespace SqlThunderstorm.Web.Controllers
         // ---------------------------------------------------------------- browse the databases of a server
 
         [HttpPost]
-        public async Task<IActionResult> BrowseDatabases(EnvironmentEditForm form, string? q, int server, CancellationToken cancellationToken)
+        public async Task<IActionResult> BrowseDatabases([Bind(Prefix = nameof(SettingsViewModel.Editor))] EnvironmentEditForm form, string? q, int server, CancellationToken cancellationToken)
         {
             IActionResult result;
 
@@ -247,7 +252,7 @@ namespace SqlThunderstorm.Web.Controllers
         }
 
         [HttpPost]
-        public IActionResult AddDatabases(EnvironmentEditForm form, string? q, int server, string[]? selected)
+        public IActionResult AddDatabases([Bind(Prefix = nameof(SettingsViewModel.Editor))] EnvironmentEditForm form, string? q, int server, string[]? selected)
         {
             return Edit(form, q, [server], env => env with
             {
@@ -325,7 +330,7 @@ namespace SqlThunderstorm.Web.Controllers
 
             if (targetGroup is null)
             {
-                ModelState.AddModelError(nameof(EnvironmentEditForm.Group), await _text.GroupMissingAsync(name: form.Group));
+                ModelState.AddModelError($"{EditorPrefix}.{nameof(EnvironmentEditForm.Group)}", await _text.GroupMissingAsync(name: form.Group));
             }
 
             bool isSameEnvironment = SameName(form.Group, form.OriginalGroup) && SameName(name, form.OriginalName);
@@ -392,7 +397,7 @@ namespace SqlThunderstorm.Web.Controllers
                 return new GroupConfiguration { Name = group.Name, Environments = environments };
             }).ToArray();
 
-            return new SqlThunderstormConfiguration { Groups = groups };
+            return new SqlThunderstormConfiguration { Groups = groups, Users = current.Users };
         }
 
         private static IReadOnlyList<GroupSummary> FilterGroups(IReadOnlyList<GroupConfiguration> groups, string? filter)

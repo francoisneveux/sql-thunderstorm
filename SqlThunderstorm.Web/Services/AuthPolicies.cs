@@ -4,7 +4,7 @@ namespace SqlThunderstorm.Web.Services
     public static class AuthPolicies
     {
         /// <summary>
-        /// Settings page: the Admin group only when the authentication is on, everyone when it is off.
+        /// Settings pages (environments and users): the Admin group once Settings &gt; Users holds an account, everyone while there is none.
         /// Views check it with <c>IAuthorizationService</c> to show or hide the Settings links.
         /// </summary>
         public const string Settings = "Settings";

@@ -26,12 +26,15 @@ The Web project follows a clean separation of concerns:
 
 **Controllers (organized by use case):**
 - `HomeController` - MVC controller for serving views (Index, Error)
-- `AccountController` - Login/Logout/AccessDenied of the optional authentication (`/Account/Login`, `[AllowAnonymous]`)
+- `AccountController` - Login/Logout/AccessDenied (`/Account/Login`, `[AllowAnonymous]`)
+- `SettingsController` / `UsersController` - Settings menu of the header: environments (`/Settings`) and login accounts (`/Users`)
 - `EnvironmentsController` - API controller for environment configuration (`/api/environments`)
 - `QueryExecutionController` - API controller for SQL query execution (`/api/queryexecution`)
 
 **Models:**
-- `Models/Configuration/` - Configuration classes for binding appsettings.json
+- `Models/Configuration/` - Editable configuration (`SqlThunderstormConfiguration`, `GroupConfiguration`, `EnvironmentConfiguration`, `ServerConfiguration`, `DatabaseConfiguration`, `UserConfiguration`, `AuthRole`), Options classes binding appsettings.json (`AuthOptions`, `HistoryOptions`) and `DatabaseEngineDisplay`
+- `Models/History/` - Stored executions (`ExecutionRecord`, `ExecutedScript`, `ExecutionSummary`, `ExecutionStatus`, `PurgeResult`) and the History view models
+- `Models/Account/` - Login and accounts (`LoginForm`, `AppUser`, `LoginStatus`, `LoginResult`, `SessionStatus`, `SessionCheck`, `UserAccountError`, `AccountRequirement`)
 - `Models/QueryExecution/` - Request DTOs for API endpoints
 - `Models/ErrorViewModel.cs` - View model for error page
 
@@ -81,7 +84,7 @@ The Web project follows a clean separation of concerns:
 - The engine is chosen **per server** (`ServerConfiguration.Engine`, saved as a string in `sqlthunderstorm.config.json`, absent = `SqlServer`), edited with the ENGINE select of the Settings page. Nothing else changes: hub, history, results and exports are engine-agnostic
 
 ### Translations (English / French)
-- **I18Next.Net** (`I18Next.Net`, `I18Next.Net.Extensions`) with **I18Next.Net.Generators** (build only). **One file (i18next namespace) per page**: `SqlThunderstorm.Web/locales/<code>/<page>.json` = `home`, `history` (+ its execution detail), `settings`, `account`, `licenses`, `error`, plus `common` (layout, shared buttons, modals; default namespace) and `results` (results panel shared by Home and History). i18next JSON v4 (`{{placeholder}}`, plurals suffixed with the CLDR category of the count: `key_one`/`key_other` in English, plus `key_many` in French for round millions, "1000000 de lignes", else it falls back to English), **English is the source**
+- **I18Next.Net** (`I18Next.Net`, `I18Next.Net.Extensions`) with **I18Next.Net.Generators** (build only). **One file (i18next namespace) per page**: `SqlThunderstorm.Web/locales/<code>/<page>.json` = `home`, `history` (+ its execution detail), `settings`, `users`, `account`, `licenses`, `error`, plus `common` (layout, shared buttons, modals; default namespace) and `results` (results panel shared by Home and History). i18next JSON v4 (`{{placeholder}}`, plurals suffixed with the CLDR category of the count: `key_one`/`key_other` in English, plus `key_many` in French for round millions, "1000000 de lignes", else it falls back to English), **English is the source**
 - The generator produces the typed class `Translations` (`Localization/Translations.cs`): `await i18N.Home().ExecuteAsync()` (and the sync `Execute()`), `i18N.Common().Layout.HomeAsync()`, a parameter per placeholder, `int count` for a plural (so `{{count}}` is reserved to plurals), `language:` to force one; `Translations.Keys.Settings.Validation.HostRequired` (`"settings:validation.hostRequired"`) where a constant is needed. A key and a group cannot share a name in one file
 - **Everything is checked at compile time**: `WarningsAsErrors` I18N001-005/010 in the Web `.csproj` (a key missing in French, an unknown placeholder, an invalid file fail the build), Razor views compiled at build call the generated methods (an unknown key does not compile). Never pass a string key to `T()`/`IViewLocalizer`
 - **Views**: `@inject II18Next I18N` in `_ViewImports` (`II18Next i18N` as parameter in C#); a local `Translations.HomeNamespace home = I18N.Home();` at the top of a view. **Async overloads** wherever the context is async: `@await home.ExecuteAsync()` in views, `await _text.GroupSavedAsync(name: …)` in controllers and services; the sync ones only where nothing can be awaited (validation attributes, `IValidatableObject`, the hub's result event, synchronous archive parsing). **Plain sentences only**: no HTML in the JSON and no markup inside a translated sentence (names in quotes, a formatted value next to the sentence, a count filled by the JS = the whole sentence in the `client` node, e.g. `deletePrompt`). No `IViewLocalizer`, no HTML interpolator (Razor encodes)
@@ -116,6 +119,7 @@ The Web project follows a clean separation of concerns:
 ### Execution History
 - Every execution is stored server-side by `IExecutionHistoryStore` (`JsonExecutionHistoryStore`, singleton): one JSON file per Execute click in `data/history/` (override with `SqlThunderstorm:History:Path`), named `yyyyMMddHHmmssfff-xxxxxxxx.json` (UTC start time + random suffix)
 - One execution (`ExecutionRecord`) = one `BeginExecution` on the hub; each `ExecuteQuery` call appends an `ExecutedScript` (source file, query, status Completed/Stopped/Failed, all `QueryResult`s). `POST /api/queryexecution/execute` stores one execution with source `(api)`
+- `ExecutionRecord.ExecutedBy` = name of the signed-in account that ran it (hub `Context.User`, API `User`), null while the application is public; read as optional (`MakeExecutedByOptional`) so older files still load. Shown in the History sidebar and detail only while accounts exist (`AuthState.IsEnabled`), and searched by the sidebar filter
 - Retention: `SqlThunderstorm:History:RetentionDays` in `appsettings.json` (default 7). `HistoryPurgeService` deletes expired files at startup and every 15 minutes; expired entries are also hidden from reads
 - The History sidebar shows the disk space used by all executions, the detail the size of one execution (`ExecutionSummary.SizeBytes`, file length)
 - Purge button next to the size → `purgeModal`: everything, or executions older than N days (1 to the retention), posted to `HistoryController.Purge` (`PurgeHistoryForm`, antiforgery) → `IExecutionHistoryStore.PurgeAsync`; the result is shown once via TempData
@@ -123,17 +127,20 @@ The Web project follows a clean separation of concerns:
 - "Open in editor" (whole execution, or one script) **replaces every script** of the editor (localStorage) with the execution's scripts, after `restoreConfirmModal` when the editor has scripts, then opens Home with them in tabs and the execute modal preset to the execution's group/environments (handoff through `sessionStorage` key `sqlthunderstorm.restore`)
 - Dates are rendered server-side in the browser's time zone: the `_Layout` head script writes the IANA zone (`Intl…timeZone`) to the `sqlthunderstorm.tz` cookie, read by `ClientTimeZone.From(Request)` (no cookie yet → UTC, labelled). The Docker image needs `tzdata` (Alpine) for IANA ids
 
-### Authentication (optional, off by default)
-- Plain ASP.NET Core **cookie** authentication (no Identity, no database), configured in `appsettings.json` section `SqlThunderstorm:Auth` (`AuthOptions`), overridable by environment variables: `Enabled` (default **false**), `Username`/`Password`/`Role` (main account, role `Admin` by default), `Users` (more accounts: `SqlThunderstorm__Auth__Users__0__Username`/`Password`/`Role`, role `User` by default), `SessionHours` (sliding, default 12). It is infrastructure, not editable configuration: never in `sqlthunderstorm.config.json`
-- `Enabled=false` → no authentication is registered, nothing changes (no login page: `/Account/Login` redirects to Home). `Enabled=true` with no account (user name + non-empty password) → the app refuses to start
-- `Enabled=true` → a **fallback authorization policy** (authenticated user) protects every endpoint: MVC pages, `/api/*`, the SignalR hub `/hubs/query`. Only `AccountController` and `HomeController.Error` are `[AllowAnonymous]`; static files are served before authorization (the login page needs the CSS). A new controller is protected automatically
-- **Two groups** (`AuthRole` enum, stored as a role claim in the cookie): `Admin` can do everything; `User` runs queries, uses History and the API, but has **no access to Settings**. `SettingsController` is `[Authorize(Policy = AuthPolicies.Settings)]`: role `Admin` when auth is on, always allowed when it is off (no authentication registered). Views decide whether to show a Settings link with `IAuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)` (header, Home's "no group" message), never by testing the role themselves. A signed-in user without the role gets `/Account/AccessDenied` (403). An unknown `Role` value fails at startup; no Admin account only logs a warning
+### Authentication (accounts managed in Settings > Users)
+- ASP.NET Core **cookie** authentication with **ASP.NET Core Identity** (`AddIdentityCore`, no database, no Identity UI, no Identity cookie scheme). The **accounts are editable configuration**: `SqlThunderstormConfiguration.Users` (`UserConfiguration`: `Id`, `Username`, `PasswordHash`, `SecurityStamp`, `Role`, `AccessFailedCount`, `LockoutEnd`) in `sqlthunderstorm.config.json`, edited at `/Users` (`UsersController`, second link of the Settings menu of the header, `_Layout`). **Never seeded** from `appsettings`/environment variables (the store's `Seed` forces `Users = []`); an entry without id, name, hash or security stamp is dropped by `Complete()` (no migration: the format is new). `SqlThunderstorm:Auth` holds `SessionHours` (`AuthOptions`, sliding, default 12), `PasswordPolicy` (Identity `PasswordOptions`) and `Lockout` (Identity `LockoutOptions`)
+- **Everything account-related is Identity's** (`AccountServices.AddAccounts`: `AddIdentityCore<AppUser>().AddUserStore<JsonUserStore>().AddSignInManager().AddDefaultTokenProviders()`, part of the shared framework: no NuGet). **No hand-written crypto, no custom validator.** `JsonUserStore` (`IUserPasswordStore`, `IUserSecurityStampStore`, `IUserLockoutStore`) is the only adapter; like Identity's EF store it checks the **concurrency stamp** (`UserConfiguration.ConcurrencyStamp`, renewed on every save: a write from a stale copy fails with `ConcurrencyFailure`) and name uniqueness inside the store lock; it maps Identity's mutable working copy `AppUser` (`IdentityUser` + `Role`, mutable by Identity's design) to the stored `UserConfiguration`. `UserManager<AppUser>` creates, edits (`UpdateAsync`), resets passwords (`GeneratePasswordResetTokenAsync` + `ResetPasswordAsync`: new security stamp) and deletes; `LoginValidator.ValidateAsync` uses `SignInManager.CheckPasswordSignInAsync(lockoutOnFailure: true)` (rehash, failure count, lockout; the checks of one account are serialized by a per-account gate and each re-reads the account, so parallel failures all count; an unknown name is verified against a dummy hash, but a known name still differs: it saves the failure count, and only a known name can be locked out) and returns a `LoginResult` (`LoginStatus`). The hash is stored as is (not `enc:`)
+- **No account = the application is public**; as soon as one exists the login applies, decided **on every request** (no restart): `AuthState.IsEnabled` (= `Users.Length > 0`) and `AccountRequirement` (+ `AccountRequirementHandler`): the **fallback policy** is `AccountRequirement { AdminOnly = false }` (public, or a signed-in user), `AuthPolicies.Settings` is `AdminOnly = true` (public, or role `Admin`). Authentication and `UseAuthentication()` are always registered. Only `AccountController` and `HomeController.Error` are `[AllowAnonymous]`; static files are served before authorization (the login page needs the CSS). A new controller is protected automatically; `/Account/Login` redirects to Home while public
+- Rules: names unique (Identity `UserValidator`, normalized upper case, re-checked under the store lock), any character allowed (`AllowedUserNameCharacters = ""`); **password policy** = Identity `PasswordValidator`: code defaults (`AccountServices`) NIST SP 800-63B (`RequiredLength` 12, `RequiredUniqueChars` 4, no digit/upper/lower/symbol rule, no expiry), overridden by `SqlThunderstorm:Auth:PasswordPolicy` of `appsettings.json`, which turns **complexity on** (`RequireDigit`, `RequireLowercase`, `RequireUppercase`, `RequireNonAlphanumeric`; the password hint of Settings > Users follows, `UsersViewModel.PasswordComplexity`); it applies when a password is typed (existing hashes keep working); the form only bounds the input (256). **Lockout** 15 min after 5 failures (`SqlThunderstorm:Auth:Lockout`: `MaxFailedAccessAttempts`, `DefaultLockoutTimeSpan`; lockout is always enabled per account); saving an account in Settings > Users lifts it. A rehash (`SuccessRehashNeeded`) renews the security stamp, so it signs out the user's other sessions. `UsersController.EditAsync` checks everything Identity and the Admin rule can refuse (user validators, password validators, `CheckAdmins`) before the first save; an admin saving their own account is signed in again (new stamp). The rule Identity does not know, **always an Admin** (`UserAccounts.CheckAdmins`: the first account is an Admin, the last Admin can be neither deleted nor demoted), is checked by `JsonUserStore` inside `ISqlThunderstormConfigurationStore.UpdateAsync` (under the store lock) and returned as an `IdentityError` whose `Code` is the `UserAccountError` name. `UsersController` maps every Identity error code to a translated message of `users.json` (`errors`) and a form field. Locked out of the app (forgotten Admin password) = remove `Users` from the JSON file by hand
+- **Two roles** (`AuthRole` enum, stored as a role claim in the cookie): `Admin` can do everything; `User` runs queries, uses History and the API, but has **no access to Settings** (`SettingsController` and `UsersController` carry `[Authorize(Policy = AuthPolicies.Settings)]`). Views decide whether to show a Settings link with `IAuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)` (header, Home's "no group" message), never by testing the role themselves. A signed-in user without the role gets `/Account/AccessDenied` (403). No Admin account (file edited by hand) only logs a warning
 - To reserve another page to admins, put the same policy (or a new one in `AuthPolicies`) on its controller/action and hide its links the same way
+- **Sessions follow Settings > Users**: the cookie (`UserSession.CreatePrincipal`) carries the account id, name, role and Identity security stamp (claim `AspNet.Identity.SecurityStamp`); `OnValidatePrincipal` (`Program.ValidateSessionAsync` → `UserSession.Check`, by id) signs out a session whose account was deleted or whose stamp changed (new password), and reissues the cookie when the account was renamed or its role changed. An open SignalR connection is not re-authorized by HTTP: `AccountHubFilter` (hub filter) re-checks `UserSession.IsAllowed` on every hub call and aborts the connection otherwise
+- Former settings `SqlThunderstorm:Auth:Enabled/Username/Password/Role/Users` are ignored; `LegacyAuthSettings.Find` lists those still set and the startup logs a warning (the app is public until an Admin exists)
 - Unauthenticated: pages redirect to `/Account/Login?ReturnUrl=…` (only local URLs are followed after login); `/api/*` and `/hubs/*` get **401** (403 for access denied), never a redirection
-- `LoginValidator` (singleton) checks the credentials: user name case-insensitive, password compared in constant time (SHA-256 + `FixedTimeEquals`). Passwords are plain text in configuration: pass them by environment variable / secret, never commit one. Failed logins are logged with the remote IP (no lockout). Logged values cannot forge a log line: the Serilog console template uses `{Message:j}` (`Program.cs`), which writes them as JSON strings (line breaks and control characters escaped); never `:l`
-- Login form: `Models/Account/LoginForm` (antiforgery, `ModelState.IsValid` tested to redisplay errors, the typed password is never sent back). Logout is a POST (antiforgery) from the header, which shows the user name; with auth on, the header navigation is hidden on the login page
+- Failed logins are logged with the remote IP and the `LoginStatus` (`LockedOut` shows `account.json` `lockedOut`). Logged values cannot forge a log line: the Serilog console template uses `{Message:j}` (`Program.cs`), which writes them as JSON strings (line breaks and control characters escaped); never `:l`
+- Login form: `Models/Account/LoginForm` (antiforgery, `ModelState.IsValid` tested to redisplay errors, the typed password is never sent back). Logout is a POST (antiforgery) from the header, which shows the user name; with accounts, the header navigation is hidden on the login page
 - Cookie `sqlthunderstorm.auth` (HttpOnly, SameSite=Lax, Secure when the request is HTTPS) protected by Data Protection: the persisted keys volume keeps users signed in across redeploys
-- Docker: `docker-compose.yml` maps `SQLTHUNDERSTORM_AUTH_ENABLED` (default `false`), `SQLTHUNDERSTORM_AUTH_USERNAME` (default `admin`) / `SQLTHUNDERSTORM_AUTH_PASSWORD` (Admin account, no default password), `SQLTHUNDERSTORM_AUTH_USER_USERNAME` (default `user`) / `SQLTHUNDERSTORM_AUTH_USER_PASSWORD` (User account, ignored while empty) and `SQLTHUNDERSTORM_AUTH_SESSION_HOURS` to `SqlThunderstorm__Auth__*`; set them in the shell or a `.env` file
+- Docker: no authentication variable in `docker-compose.yml`; the accounts live in the `/app/data` volume with the rest of the configuration
 
 ### Dependency Flow
 ```
@@ -144,7 +151,7 @@ Infrastructure depends on Domain. Web is the composition root and depends on bot
 ### Architecture Scope (deliberate choice)
 - The Domain/Infrastructure boundary exists **only for SQL execution** (`ISqlService` / `ISqlEngine`): it is the one expected variation point (another database engine = a new `Infrastructure.*` project implementing `ISqlEngine`, see "Adding a DBMS")
 - Everything else is **web application code and stays in `SqlThunderstorm.Web`**: file-based stores (`JsonSqlThunderstormConfigurationStore`, `JsonExecutionHistoryStore`), `DatabaseResolver`, `HistoryPurgeService`, history/settings models. This is intentional, not technical debt
-- Do **not** add an Application layer, move the JSON stores to an Infrastructure project, or move history/configuration models into Domain unless a real need appears (a second SQL engine, a second front-end, a public API)
+- Do **not** add an Application layer, move the JSON stores to an Infrastructure project, or move history/configuration models into the `SqlThunderstorm.Domain` project unless a real need appears (a second SQL engine, a second front-end, a public API): they are models of the Web project (`Models/`)
 
 ## Common Development Commands
 
@@ -156,10 +163,10 @@ dotnet build SqlThunderstorm.sln
 ### Run Tests
 ```bash
 # Run all tests
-dotnet test SqlThunderstorm.sln
+dotnet test --solution SqlThunderstorm.sln
 
 # Run specific test project
-dotnet test SqlThunderstorm.Infrastructure.SQLServer.Test/SqlThunderstorm.Infrastructure.SQLServer.Test.csproj
+dotnet test --project SqlThunderstorm.Infrastructure.SQLServer.Test/SqlThunderstorm.Infrastructure.SQLServer.Test.csproj
 ```
 
 ### Run Web Application
@@ -177,7 +184,7 @@ It also starts a ClickHouse instance (`sql-thunderstorm-clickhouse-dev`, host po
 ### CI (GitHub Actions)
 `.github/workflows/ci.yml` runs on pushes to every branch and manual runs. There is **no `pull_request` trigger**: the push run of a branch already shows its checks on its PR, and a second run per push would be a duplicate (pull requests from forks are therefore not built):
 - `build`: restore + build of the solution in Release, without the databases, so a compilation error shows in a couple of minutes (in parallel with `test`)
-- `test`: a **matrix, one job per engine in parallel** (`Test (SQL Server)`, `ClickHouse`, `PostgreSQL`, `MySQL`, `Oracle`, plus `Web` for `SqlThunderstorm.Web.Test`, no database), `fail-fast: false` so a failing engine does not cancel the others. Each job starts only its own dev databases of `docker-compose.override.yml` (`matrix.services`, same ports and default passwords, so the integration tests need no variable), builds its test project (`matrix.project`) in Release, waits for the containers to be healthy (SQL Server: also for the last database of each server, its healthcheck passes before `init.sh` has created the databases), then runs `dotnet test` on that project (TRX results uploaded as the `test-results-<id>` artifact). Only the Oracle job frees disk space first (`free-disk`: removes the runner's unused preinstalled toolchains and cached Docker images; the Oracle image is several GB)
+- `test`: a **matrix, one job per engine in parallel** (`Test (SQL Server)`, `ClickHouse`, `PostgreSQL`, `MySQL`, `Oracle`, plus `Web` for `SqlThunderstorm.Web.Test`, no database), `fail-fast: false` so a failing engine does not cancel the others. Each job starts only its own dev databases of `docker-compose.override.yml` (`matrix.services`, same ports and default passwords, so the integration tests need no variable), builds its test project (`matrix.project`) in Release, waits for the containers to be healthy (SQL Server: also for the last database of each server, its healthcheck passes before `init.sh` has created the databases), then runs `dotnet test --project` on that project (TRX results written by `--report-xunit-trx`, uploaded as the `test-results-<id>` artifact). Only the Oracle job frees disk space first (`free-disk`: removes the runner's unused preinstalled toolchains and cached Docker images; the Oracle image is several GB)
 - `version`: `mathieudutour/github-tag-action` computes the next version (dry run, see Versioning) and `docker/metadata-action` the image tags and OCI labels (both third-party actions pinned by commit SHA). On `main` it fails at once if that version is already on GHCR (a final version is never overwritten)
 - `docker-image` (after `version`, `build` and `test`): builds `SqlThunderstorm.Web/Dockerfile` and, once the tests passed, pushes it to **GHCR** `ghcr.io/francoisneveux/sql-thunderstorm` with the workflow's `GITHUB_TOKEN` (no secret):
   - `main` → final version: `1.2.5`, `1.2`, `latest`
@@ -213,7 +220,7 @@ docker build -t sql-thunderstorm -f SqlThunderstorm.Web/Dockerfile .
 
 ## Testing
 
-- Test framework: xUnit 2.5.3
+- Test framework: xUnit.net v3 (`xunit.v3`, test projects are executables: `OutputType` `Exe`) on **Microsoft.Testing.Platform**, enabled for `dotnet test` by `global.json` (`test.runner`): no `Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio` or `coverlet.collector`. `dotnet test` takes `--solution`/`--project` (not a positional path), xUnit options after them (`--filter-class`, `--report-xunit-trx`…). Pass `TestContext.Current.CancellationToken` to async calls (analyzer xUnit1051)
 - Tests located in `SqlThunderstorm.Infrastructure.SQLServer.Test/SqlServerServiceTests.cs`
 - 10 integration tests that require the 3 SQL Server containers from `docker compose up -d`, plus 1 unit test (unregistered engine)
 - Server addresses read from `TEST_SQLSERVER_HOST_1/2/3` and `TEST_SQLSERVER_PORT_1/2/3` env vars (defaults `localhost:14330-14332`)
@@ -222,7 +229,7 @@ docker build -t sql-thunderstorm -f SqlThunderstorm.Web/Dockerfile .
 - `SqlThunderstorm.Infrastructure.MySql.Test`: unit tests for `MySqlValueConverter`, plus `MySqlEngineTests` (integration, need `sql-thunderstorm-mysql-dev`; `TEST_MYSQL_HOST`/`TEST_MYSQL_PORT`, default `localhost:13306`)
 - `SqlThunderstorm.Infrastructure.Oracle.Test`: unit tests for `OracleScriptSplitter`, `OracleValueConverter` and `OracleTarget`, plus `OracleEngineTests` (integration, need `sql-thunderstorm-oracle-dev`; `TEST_ORACLE_HOST`/`TEST_ORACLE_PORT`, default `localhost:11521`)
 - Every engine test class also covers `ListDatabasesAsync` against its dev container (databases found, system ones excluded, wrong password reported as an error); `MySqlSystemSchemaTests` and `OracleTargetTests` cover the pure parts
-- `SqlThunderstorm.Web.Test`: unit tests (no database) for `LocalizationTests` (language switch URL, plurals, French; `TestTranslations.English` = the real files, no language detection), `ThirdPartyLicensesTests` (the Licenses page lists exactly the `PackageReference`s of the shipped projects with their versions), `ExceptionHandlingMiddleware` (400/500/redirect/aborted request), `SqlScriptImporterDownloadTests` (download failures → `ScriptImportException`), `ServerDatabaseSelection` (Browse marking/adding), `SettingsFormMapper.ToServer` (typed / stored / cleared password), `JsonSqlThunderstormConfigurationStore` (`JsonSqlThunderstormConfigurationStoreTests`: a file without null values, `Engine` or lists, a seed without `Databases`, encrypted password read back) and `SqlScriptImporter` archives (`SqlScriptImporterArchiveTests`: zip/7z fixtures of `Fixtures/` made with 7-Zip: content, root only, encrypted, truncated, detection by signature)
+- `SqlThunderstorm.Web.Test`: unit tests (no database) for `LocalizationTests` (language switch URL, plurals, French; `TestTranslations.English` = the real files, no language detection), `ThirdPartyLicensesTests` (the Licenses page lists exactly the `PackageReference`s of the shipped projects with their versions), `ExceptionHandlingMiddleware` (400/500/redirect/aborted request), `SqlScriptImporterDownloadTests` (download failures → `ScriptImportException`), `ServerDatabaseSelection` (Browse marking/adding), `SettingsFormMapper.ToServer` (typed / stored / cleared password), `JsonSqlThunderstormConfigurationStore` (`JsonSqlThunderstormConfigurationStoreTests`: a file without null values, `Engine`, lists or `Users`, an incomplete account dropped, a seed without `Databases` and never with `Users`, encrypted password read back, account hash stored verbatim), accounts through the real Identity registration (`AccountIdentityTests` with `IdentityTestHost` over `InMemoryConfigurationStore`: first Admin, duplicate name, password policy, last Admin, rename keeps hash/stamp, reset changes the stamp, login any case, wrong/unknown, lockout after 5 failures, rehash of an older hash), `UserEditForm` (`UserEditFormTests`: input bound only) and `UserSession` (`UserSessionTests`: deleted account, changed stamp, renamed, changed role, `IsAllowed` for hub calls) and `LegacyAuthSettings` (`LegacyAuthSettingsTests`) and `JsonExecutionHistoryStore` (`JsonExecutionHistoryStoreTests`: account kept, older file without `ExecutedBy`) and `SqlScriptImporter` archives (`SqlScriptImporterArchiveTests`: zip/7z fixtures of `Fixtures/` made with 7-Zip: content, root only, encrypted, truncated, detection by signature)
 
 ## Implementation Status
 
@@ -322,7 +329,7 @@ public class Server
 }
 ```
 
-**Note**: Options classes bound with `IOptions<T>` (`AuthOptions`, `AuthUserOptions`, `HistoryOptions`) use `set` with default values and are exempt from this rule. The editable configuration models (`SqlThunderstormConfiguration` and its children) are **not** exempt: `required init`, no default value (see Editable Configuration).
+**Note**: Options classes bound with `IOptions<T>` (`AuthOptions`, `HistoryOptions`) use `set` with default values and are exempt from this rule. The editable configuration models (`SqlThunderstormConfiguration` and its children) are **not** exempt: `required init`, no default value (see Editable Configuration).
 
 **Immutable Collections (IReadOnlyList)**
 
@@ -450,11 +457,15 @@ Rules:
 
 **IMPORTANT**: Models are organized by controller/feature area in separate subdirectories with one class per file.
 
+**IMPORTANT**: Enums and data objects of the web application (configuration, history, accounts, results of services) are models too: `Models/<Feature>/`, one type per file, never in `Services/`. Only what SQL execution needs belongs to the `SqlThunderstorm.Domain` project (see Architecture Scope).
+
 **Structure:**
 ```
 Models/
-├── Account/             # Login form (AccountController)
-├── Configuration/        # Configuration classes (appsettings.json binding)
+├── Account/             # Login form, accounts and sessions (AccountController, Identity)
+├── Users/               # Account form and sidebar (UsersController)
+├── Configuration/        # Editable configuration models, Options classes (appsettings.json binding)
+├── History/             # Stored executions and History view models
 ├── QueryExecution/      # Request models for QueryExecutionController
 │   └── ExecuteQueryRequest.cs
 └── ErrorViewModel.cs    # MVC view models
@@ -551,6 +562,7 @@ public class ExecuteQueryRequest
 
 - **API controllers** (`[ApiController]`): ASP.NET Core answers **400** by itself before the action runs (`ValidationProblemDetails`, the messages in `errors`, read by `sqlthunderstorm.js`). The action never tests `ModelState`
 - **MVC form actions** (Login, Settings, History purge): the action tests `ModelState.IsValid` and redisplays the form with its errors (or answers 400 for an AJAX form). Never let an invalid form reach the processing
+- **Field errors in views**: `asp-for` on the input (adds `input-validation-error`) and `<span class="qs-field-error" asp-validation-for="…">`, never a hand-written ModelState lookup. A form whose fields belong to a property of the view model posts with that prefix (`[Bind(Prefix = nameof(UsersViewModel.Editor))]`, errors added as `Editor.Name`); lists in a `for` loop: `asp-for="Editor!.Environment.Servers[s].HostName"`. A hidden value the server recomputes (password token, Clear) uses `name="@Html.NameFor(…)"` with an explicit `value`, because `asp-for` would put the posted value back. Settings sets `ViewContext.ClientValidationEnabled = false` (no `data-val-*`): its structural buttons post half-filled rows
 
 ```csharp
 // API: nothing to write, [ApiController] rejects an invalid request with a 400
@@ -625,6 +637,7 @@ Modals available:
 - `createFileModal`, `deleteConfirmModal`, `clearAllConfirmModal` (Clear all button at the bottom of the scripts panel), `importModal`, `executeModal` - in `Views/Home/Index.cshtml`
 - `restoreConfirmModal` - in `Views/History/Index.cshtml`
 - `deleteGroupModal`, `deleteEnvironmentModal`, `browseDatabasesModal` (Browse result, server-rendered, opened on load) - in `Views/Settings/Index.cshtml`
+- `deleteUserModal` - in `Views/Users/Index.cshtml`
 - `errorModal`, `successModal`, `infoModal` - in `Views/Shared/_MessageModals.cshtml`, rendered by `_Layout` on every page
 
 Their texts come from the page's `client` translations (see Translations): `showError(message('fileExists', { file }))`, never a literal.

@@ -1,7 +1,9 @@
 
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.SignalR;
 using Serilog;
 using Serilog.Sinks.SystemConsole.Themes;
 using SqlThunderstorm.Domain.Services;
@@ -10,6 +12,7 @@ using SqlThunderstorm.Infrastructure.MySql.Service;
 using SqlThunderstorm.Infrastructure.Oracle.Service;
 using SqlThunderstorm.Infrastructure.PostgreSql.Service;
 using SqlThunderstorm.Infrastructure.SQLServer.Service;
+using SqlThunderstorm.Web.Models.Account;
 using SqlThunderstorm.Web.Hubs;
 using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Middleware;
@@ -20,10 +23,10 @@ using System.Security.Cryptography.X509Certificates;
 // {Message:j}: the values of a message are written as JSON (strings quoted, line breaks and control characters
 // escaped), so a value from a request (user name, file name...) cannot forge a log line (CodeQL cs/log-forging).
 // Never ":l", which writes strings raw.
-const string ConsoleOutputTemplate = "{Timestamp:HH:mm:ss.fff} [{Level:u3}] {Message:j}{NewLine}{Exception}";
+const string consoleOutputTemplate = "{Timestamp:HH:mm:ss.fff} [{Level:u3}] {Message:j}{NewLine}{Exception}";
 
 Log.Logger = new LoggerConfiguration()
-    .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true, outputTemplate: ConsoleOutputTemplate)
+    .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true, outputTemplate: consoleOutputTemplate)
     .CreateBootstrapLogger();
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -32,7 +35,7 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Services(services)
     .Enrich.FromLogContext()
     .WriteTo.Console(theme: SystemConsoleTheme.Colored, applyThemeToRedirectedOutput: true,
-        outputTemplate: ConsoleOutputTemplate));
+        outputTemplate: consoleOutputTemplate));
 
 // English/French UI: typed translations (I18Next.Net), language from the URL prefix (/fr/...), see AppLanguages.
 builder.Services.AddAppLocalization();
@@ -60,54 +63,39 @@ if (File.Exists(certPath))
     dataProtection.ProtectKeysWithCertificate(cert);
 }
 
-// Optional cookie login (SqlThunderstorm:Auth, off by default). When on, every endpoint (MVC, API, hub)
-// requires a signed-in user unless marked [AllowAnonymous] (AccountController, Error page).
+// Cookie login with the accounts of Settings > Users (stored hashed in the configuration file). No account = the
+// application is public; as soon as one exists, every endpoint (MVC, API, hub) requires a signed-in user unless marked
+// [AllowAnonymous] (AccountController, Error page). Decided on each request (AccountRequirement): no restart needed.
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.SectionName));
 AuthOptions authOptions = builder.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
-builder.Services.AddSingleton<LoginValidator>();
-if (authOptions.Enabled)
-{
-    if (LoginValidator.Accounts(authOptions).Count == 0)
+// Accounts: ASP.NET Core Identity's UserManager/SignInManager over the configuration file (JsonUserStore)
+builder.Services.AddAccounts(builder.Configuration);
+builder.Services.AddSingleton<AuthState>();
+builder.Services.AddSingleton<IAuthorizationHandler, AccountRequirementHandler>();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
     {
-        throw new InvalidOperationException(
-            "SqlThunderstorm:Auth:Enabled is true but no account is configured: set SqlThunderstorm:Auth:Username and SqlThunderstorm:Auth:Password (SqlThunderstorm__Auth__Username / SqlThunderstorm__Auth__Password).");
-    }
-
-    builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-        .AddCookie(options =>
-        {
-            options.Cookie.Name = "sqlthunderstorm.auth";
-            options.Cookie.HttpOnly = true;
-            options.Cookie.SameSite = SameSiteMode.Lax;
-            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-            options.LoginPath = "/Account/Login";
-            options.LogoutPath = "/Account/Logout";
-            options.AccessDeniedPath = "/Account/AccessDenied";
-            options.ExpireTimeSpan = TimeSpan.FromHours(Math.Max(1, authOptions.SessionHours));
-            options.SlidingExpiration = true;
-            // API and SignalR clients get a status code, never a redirection to the login page
-            options.Events.OnRedirectToLogin = context => RedirectOrStatus(context, StatusCodes.Status401Unauthorized);
-            options.Events.OnRedirectToAccessDenied = context => RedirectOrStatus(context, StatusCodes.Status403Forbidden);
-        });
-}
-
-// Settings is reserved to the Admin group when the authentication is on, open to all when it is off.
-AuthorizationBuilder authorization = builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(AuthPolicies.Settings, policy =>
-    {
-        if (authOptions.Enabled)
-        {
-            policy.RequireRole(nameof(AuthRole.Admin));
-        }
-        else
-        {
-            policy.RequireAssertion(_ => true);
-        }
+        options.Cookie.Name = "sqlthunderstorm.auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+        options.LoginPath = "/Account/Login";
+        options.LogoutPath = "/Account/Logout";
+        options.AccessDeniedPath = "/Account/AccessDenied";
+        options.ExpireTimeSpan = TimeSpan.FromHours(Math.Max(1, authOptions.SessionHours));
+        options.SlidingExpiration = true;
+        // API and SignalR clients get a status code, never a redirection to the login page
+        options.Events.OnRedirectToLogin = context => RedirectOrStatus(context, StatusCodes.Status401Unauthorized);
+        options.Events.OnRedirectToAccessDenied = context => RedirectOrStatus(context, StatusCodes.Status403Forbidden);
+        // The account of the cookie is checked on every request: deleted or password changed = signed out,
+        // renamed or role changed in Settings = cookie reissued
+        options.Events.OnValidatePrincipal = ValidateSessionAsync;
     });
-if (authOptions.Enabled)
-{
-    authorization.SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
-}
+
+// Every endpoint: public while there is no account, else a signed-in user. Settings: an Admin (everyone while public).
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AuthPolicies.Settings, policy => policy.AddRequirements(new AccountRequirement { AdminOnly = true }))
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().AddRequirements(new AccountRequirement { AdminOnly = false }).Build());
 
 builder.Services.AddSingleton<ISqlThunderstormConfigurationStore, JsonSqlThunderstormConfigurationStore>();
 builder.Services.AddSingleton<SettingsFormMapper>();
@@ -137,6 +125,8 @@ builder.Services.AddHttpClient(SqlScriptImporter.HttpClientName, client => clien
 builder.Services.AddSignalR(options =>
 {
     options.MaximumParallelInvocationsPerClient = 10;
+    // An open connection is not re-authorized by HTTP: every call checks the account again (AccountHubFilter)
+    options.AddFilter<AccountHubFilter>();
 });
 
 WebApplication app = builder.Build();
@@ -146,10 +136,17 @@ SqlThunderstormConfiguration startupConfiguration = app.Services.GetRequiredServ
 Log.Information("{GroupCount} group(s), {EnvironmentCount} environment(s) configured",
     startupConfiguration.Groups.Length,
     startupConfiguration.Groups.Sum(g => g.Environments.Length));
-Log.Information("Authentication {AuthState}", authOptions.Enabled
-    ? $"enabled ({LoginValidator.Accounts(authOptions).Count(a => a.Role == AuthRole.Admin)} admin, {LoginValidator.Accounts(authOptions).Count(a => a.Role == AuthRole.User)} user account(s))"
-    : "disabled (SqlThunderstorm:Auth:Enabled = false)");
-if (authOptions.Enabled && !LoginValidator.Accounts(authOptions).Any(a => a.Role == AuthRole.Admin))
+Log.Information("Authentication {AuthState}", startupConfiguration.Users.Length > 0
+    ? $"enabled ({startupConfiguration.Users.Count(u => u.Role == AuthRole.Admin)} admin, {startupConfiguration.Users.Count(u => u.Role == AuthRole.User)} user account(s))"
+    : "disabled: no account, the application is public (add one in Settings > Users)");
+IReadOnlyList<string> legacyAuthSettings = LegacyAuthSettings.Find(app.Configuration);
+if (legacyAuthSettings.Count > 0)
+{
+    Log.Warning("{Settings} no longer create accounts and are ignored: accounts are managed in Settings > Users. {State}",
+        string.Join(", ", legacyAuthSettings),
+        startupConfiguration.Users.Length == 0 ? "There is no account yet: the application is PUBLIC until an Admin is created there." : "Remove these settings.");
+}
+if (startupConfiguration.Users.Length > 0 && !startupConfiguration.Users.Any(u => u.Role == AuthRole.Admin))
 {
     Log.Warning("No Admin account is configured: nobody can open Settings");
 }
@@ -159,10 +156,7 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAppLocalization();
-if (authOptions.Enabled)
-{
-    app.UseAuthentication();
-}
+app.UseAuthentication();
 app.UseAuthorization();
 
 // Pages carry the language as first segment (/fr/History); without it (/, links from outside) the page is served in
@@ -176,6 +170,23 @@ app.MapControllerRoute(
 app.MapHub<QueryExecutionHub>("/hubs/query");
 
 await app.RunAsync();
+
+static async Task ValidateSessionAsync(CookieValidatePrincipalContext context)
+{
+    ISqlThunderstormConfigurationStore store = context.HttpContext.RequestServices.GetRequiredService<ISqlThunderstormConfigurationStore>();
+    SessionCheck check = UserSession.Check(context.Principal!, store.Current.Users);
+
+    if (check.Status == SessionStatus.Rejected)
+    {
+        context.RejectPrincipal();
+        await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    }
+    else if (check.Status == SessionStatus.Changed)
+    {
+        context.ReplacePrincipal(UserSession.CreatePrincipal(check.User!, CookieAuthenticationDefaults.AuthenticationScheme));
+        context.ShouldRenew = true;
+    }
+}
 
 static Task RedirectOrStatus(Microsoft.AspNetCore.Authentication.RedirectContext<CookieAuthenticationOptions> context, int statusCode)
 {

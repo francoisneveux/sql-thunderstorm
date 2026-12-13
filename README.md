@@ -83,7 +83,7 @@ built-in default, meant for a local machine only: set them if the ports are reac
 The passwords are only applied when a database volume is created: after changing one, run
 `docker compose down -v` (deletes the data) and `docker compose up -d`. The SQL Thunderstorm configuration seeded
 from `appsettings.Development.json` holds the default password: after changing one, update the servers in Settings.
-The login of the application itself is set by the `SQLTHUNDERSTORM_AUTH_*` variables (see [Authentication](#authentication)).
+The login accounts of the application itself are created in Settings > Users (see [Authentication](#authentication)).
 
 ### From source
 
@@ -100,7 +100,8 @@ Then open http://localhost:5108.
 | Groups, environments, servers, databases | Settings page, saved to `data/sqlthunderstorm.config.json` (seeded on first start from the `SqlThunderstorm` section of `appsettings*.json`) | `appsettings.Development.json` seeds the dev stack |
 | Configuration file path | `SqlThunderstorm:ConfigPath` | `data/sqlthunderstorm.config.json` |
 | History folder / retention | `SqlThunderstorm:History:Path` / `SqlThunderstorm:History:RetentionDays` | `data/history` / 7 days |
-| Authentication | `SqlThunderstorm:Auth` (see below) | disabled |
+| Login accounts | Settings > Users, saved hashed to the configuration file (see below) | none: the application is public |
+| Login session length | `SqlThunderstorm:Auth:SessionHours` | 12 hours (sliding) |
 
 Every `appsettings.json` value can be overridden by an environment variable, `:` becoming `__`
 (e.g. `SqlThunderstorm__History__RetentionDays=30`).
@@ -126,72 +127,61 @@ that encrypt the passwords and the login cookie) are named volumes, so they surv
 
 ## Authentication
 
-SQL Thunderstorm has a light, optional login: one or a few accounts defined in configuration, a
-server-rendered login page and a session cookie. There is no user database.
+SQL Thunderstorm has a light login: accounts created in **Settings > Users**, a server-rendered login
+page and a session cookie. Nothing is configured by environment variable.
 
-Each account belongs to one of two groups:
+Each account has one role:
 
-| Group | Can do |
+| Role | Can do |
 |---|---|
-| `Admin` | Everything: queries, History, **Settings** (groups, environments, servers, passwords) |
+| `Admin` | Everything: queries, History, **Settings** (groups, environments, servers, passwords, users) |
 | `User` | Queries, History and the API, **no access to Settings** (the link is hidden, the page answers 403) |
 
-**It is disabled by default**: without configuration, SQL Thunderstorm behaves as before (no login,
-everything accessible). Enable it only behind a trusted network or reverse proxy with HTTPS: the
-accounts are shared, and anyone signed in can run SQL on every configured database.
-
-| Setting | Environment variable | docker compose variable | Default |
-|---|---|---|---|
-| `SqlThunderstorm:Auth:Enabled` | `SqlThunderstorm__Auth__Enabled` | `SQLTHUNDERSTORM_AUTH_ENABLED` | `false` |
-| `SqlThunderstorm:Auth:Username` | `SqlThunderstorm__Auth__Username` | `SQLTHUNDERSTORM_AUTH_USERNAME` | `admin` (compose) |
-| `SqlThunderstorm:Auth:Password` | `SqlThunderstorm__Auth__Password` | `SQLTHUNDERSTORM_AUTH_PASSWORD` | none |
-| `SqlThunderstorm:Auth:Role` | `SqlThunderstorm__Auth__Role` | — | `Admin` |
-| `SqlThunderstorm:Auth:Users:0:Username` | `SqlThunderstorm__Auth__Users__0__Username` | `SQLTHUNDERSTORM_AUTH_USER_USERNAME` | `user` (compose) |
-| `SqlThunderstorm:Auth:Users:0:Password` | `SqlThunderstorm__Auth__Users__0__Password` | `SQLTHUNDERSTORM_AUTH_USER_PASSWORD` | none (account ignored) |
-| `SqlThunderstorm:Auth:Users:0:Role` | `SqlThunderstorm__Auth__Users__0__Role` | `User` (fixed in compose) | `User` |
-| `SqlThunderstorm:Auth:SessionHours` | `SqlThunderstorm__Auth__SessionHours` | `SQLTHUNDERSTORM_AUTH_SESSION_HOURS` | `12` (sliding) |
-
-Turn it on with docker compose by putting the variables in a `.env` file next to
-`docker-compose.yml` (keep it out of Git) or in the shell:
-
-```bash
-# .env
-SQLTHUNDERSTORM_AUTH_ENABLED=true
-SQLTHUNDERSTORM_AUTH_USERNAME=admin
-SQLTHUNDERSTORM_AUTH_PASSWORD=change-me
-# optional, a second account in the User group (no Settings)
-SQLTHUNDERSTORM_AUTH_USER_USERNAME=analyst
-SQLTHUNDERSTORM_AUTH_USER_PASSWORD=change-me-too
-```
-
-The main account (`Username`/`Password`) is an `Admin` unless `Role` says otherwise; the accounts of
-`Users` are `User` unless their `Role` is `Admin`. More accounts can be added in `appsettings.json`
-or with more indexes (`SqlThunderstorm__Auth__Users__1__Username`, …).
-
-```bash
-docker compose up -d
-```
-
-Set `SQLTHUNDERSTORM_AUTH_ENABLED=false` (or remove it) and run `docker compose up -d` again to turn it
-off.
-
-When enabled:
+**As long as there is no account, the application is public** (no login, everything accessible).
+The first account must be an `Admin`: saving it turns the login on at once (no restart), and the next
+page asks to sign in. Then:
 
 - Every page redirects to `/Account/Login` until you sign in; you get back to the page you asked for.
 - The API (`/api/environments`, `/api/queryexecution`) and the SignalR hub answer **401** without a
   valid session cookie (no redirection).
-- **Sign out** is in the header, next to the user name and its group.
-- If no account has both a user name and a password, the application refuses to start (so an
-  empty password can never open the app).
+- **Sign out** is in the header, next to the user name and its role.
+- The last `Admin` can be neither deleted nor turned into a `User`.
+- Open sessions follow the changes made in Settings > Users: a deleted account or a changed password
+  signs the session out, a rename or a changed role applies on the next page.
 
-Passwords are read as plain text from configuration: pass them through environment variables, a
-`.env` file or User Secrets, never commit them.
+Accounts are handled by ASP.NET Core Identity (no database: its store is the configuration file):
+
+- **Password policy** (NIST SP 800-63B): at least 12 characters with at least 4 different ones (a
+  passphrase is fine), no mandatory digit/symbol, no expiry. It applies when a password is typed;
+  existing ones keep working. Override it in `SqlThunderstorm:Auth:PasswordPolicy` (Identity's
+  `PasswordOptions`: `RequiredLength`, `RequiredUniqueChars`, `RequireDigit`, `RequireUppercase`...).
+- **Lockout**: 5 failed sign-ins in a row lock the account for 15 minutes; an Admin unlocks it by
+  saving it in Settings > Users. Override it in `SqlThunderstorm:Auth:Lockout` (`MaxFailedAccessAttempts`,
+  `DefaultLockoutTimeSpan`).
+- Passwords are hashed with Identity's `PasswordHasher` (salted PBKDF2) and stored in the `Users` list
+  of `data/sqlthunderstorm.config.json`; the password itself is never stored. A session lasts
+  `SqlThunderstorm:Auth:SessionHours` hours without activity (default 12).
+
+**Upgrading from the `SQLTHUNDERSTORM_AUTH_*` variables**: they (and `SqlThunderstorm:Auth:Enabled`,
+`Username`, `Password`, `Role`, `Users`) are now ignored, and a warning at startup lists those still set.
+Until an Admin is created in Settings > Users, the application is **public**: create it right after the
+upgrade, then remove the variables.
+
+**Admin locked out** after failed sign-ins: wait 15 minutes, or stop the application, set `LockoutEnd`
+to `null` and `AccessFailedCount` to `0` for that account in `sqlthunderstorm.config.json`, and start it.
+Keep at least two Admin accounts.
+
+**Forgotten Admin password**: stop the application, remove the `Users` list from
+`sqlthunderstorm.config.json` (the application becomes public again), start it and create a new Admin.
+
+Enable accounts only behind a trusted network or a reverse proxy with HTTPS: anyone signed in can run
+SQL on every configured database.
 
 ## Development
 
 ```bash
 dotnet build SqlThunderstorm.sln
-dotnet test SqlThunderstorm.sln   # integration tests need the docker compose databases
+dotnet test --solution SqlThunderstorm.sln   # integration tests need the docker compose databases
 ```
 
 | Project | Role |

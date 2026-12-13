@@ -22,6 +22,8 @@
     "themeSystem": "Système",
     "themeDark": "Sombre",
     "themeLight": "Clair",
+    "settingsEnvironments": "Environnements",
+    "settingsUsers": "Utilisateurs",
     "language": "Langue"
   },
   "messages": {
@@ -32,5 +34,6 @@
   "panel": {
     "resize": "Redimensionner le {{panel}}",
     "resizeHint": "Glisser pour redimensionner, double-cliquer pour réinitialiser"
-  }
+  },
+  "sessionEnded": "Votre session est terminée : reconnectez-vous."
 }

@@ -54,7 +54,7 @@ namespace SqlThunderstorm.Web.Test
         [InlineData("scripts.7z", "broken.7z", "is not a valid 7z file")]
         public async Task FromFiles_TruncatedArchive_IsReportedAsInvalid(string fixture, string fileName, string expected)
         {
-            byte[] bytes = await File.ReadAllBytesAsync(FixturePath(fixture));
+            byte[] bytes = await File.ReadAllBytesAsync(FixturePath(fixture), TestContext.Current.CancellationToken);
             byte[] truncated = bytes[..(bytes.Length / 2)];
 
             ScriptImportException exception = await Assert.ThrowsAsync<ScriptImportException>(() => ImportBytesAsync(fileName, truncated, rootOnly: false));
@@ -70,8 +70,8 @@ namespace SqlThunderstorm.Web.Test
             using (ZipArchive archive = new(zip, ZipArchiveMode.Create, leaveOpen: true))
             {
                 ZipArchiveEntry entry = archive.CreateEntry("big.sql", CompressionLevel.Optimal);
-                await using Stream stream = await entry.OpenAsync();
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(script));
+                await using Stream stream = await entry.OpenAsync(TestContext.Current.CancellationToken);
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(script), TestContext.Current.CancellationToken);
             }
 
             ScriptImportResult result = await ImportBytesAsync("deflated.zip", zip.ToArray(), rootOnly: false);
@@ -84,7 +84,7 @@ namespace SqlThunderstorm.Web.Test
         [InlineData("scripts.7z")]
         public async Task FromUrl_ArchiveWithoutExtension_IsDetectedBySignature(string fixture)
         {
-            byte[] bytes = await File.ReadAllBytesAsync(FixturePath(fixture));
+            byte[] bytes = await File.ReadAllBytesAsync(FixturePath(fixture), TestContext.Current.CancellationToken);
             SqlScriptImporter importer = new(new StubHttpClientFactory(bytes), TestTranslations.English);
 
             ScriptImportResult result = await importer.FromUrlAsync("https://example.test/download?id=42", rootOnly: false, CancellationToken.None);

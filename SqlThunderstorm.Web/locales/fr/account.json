@@ -5,6 +5,7 @@
   "password": "MOT DE PASSE",
   "signIn": "Se connecter",
   "invalidCredentials": "Nom d'utilisateur ou mot de passe incorrect.",
+  "lockedOut": "Trop de tentatives échouées : ce compte est verrouillé pour un moment. Réessayez plus tard, ou demandez à un administrateur de le déverrouiller.",
   "accessDeniedTitle": "Accès refusé",
   "accessDeniedHeading": "ACCÈS REFUSÉ",
   "accessDeniedText": "Votre compte ({{user}}) n'a pas accès à cette page. Demandez à un administrateur si vous en avez besoin.",

@@ -22,6 +22,8 @@
     "themeSystem": "System",
     "themeDark": "Dark",
     "themeLight": "Light",
+    "settingsEnvironments": "Environments",
+    "settingsUsers": "Users",
     "language": "Language"
   },
   "messages": {
@@ -32,5 +34,6 @@
   "panel": {
     "resize": "Resize the {{panel}}",
     "resizeHint": "Drag to resize, double-click to reset"
-  }
+  },
+  "sessionEnded": "Your session has ended: sign in again."
 }

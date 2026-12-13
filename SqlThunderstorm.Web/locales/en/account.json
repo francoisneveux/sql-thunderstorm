@@ -5,6 +5,7 @@
   "password": "PASSWORD",
   "signIn": "Sign in",
   "invalidCredentials": "Invalid user name or password.",
+  "lockedOut": "Too many failed attempts: this account is locked for a while. Try again later, or ask an administrator to unlock it.",
   "accessDeniedTitle": "Access denied",
   "accessDeniedHeading": "ACCESS DENIED",
   "accessDeniedText": "Your account ({{user}}) is not allowed to open this page. Ask an administrator if you need it.",

@@ -51,7 +51,8 @@ namespace SqlThunderstorm.Web.Controllers
                 DurationMs = (long)r.Duration.TotalMilliseconds,
             }).ToArray();
 
-            await historyStore.AppendAsync(historyStore.NewId(startedAt), startedAt, request.Group, request.Environments, new ExecutedScript
+            await historyStore.AppendAsync(historyStore.NewId(startedAt), startedAt, request.Group, request.Environments,
+                User.Identity?.IsAuthenticated == true ? User.Identity.Name : null, new ExecutedScript
             {
                 Source = ApiSource,
                 Query = request.Query,

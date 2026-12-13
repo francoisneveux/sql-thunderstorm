@@ -1,7 +1,5 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using SqlThunderstorm.Domain.Entities;
 using SqlThunderstorm.Web.Models.Configuration;
@@ -96,14 +94,79 @@ namespace SqlThunderstorm.Web.Test
             using JsonSqlThunderstormConfigurationStore store = CreateStore([]);
 
             Assert.Empty(store.Current.Groups);
+            Assert.Empty(store.Current.Users);
         }
 
-        private sealed class TestHostEnvironment(string contentRootPath) : IHostEnvironment
+        [Fact]
+        public void Current_FileWithoutUsers_ReadsEmptyList()
         {
-            public string EnvironmentName { get; set; } = Environments.Development;
-            public string ApplicationName { get; set; } = "SqlThunderstorm.Web.Test";
-            public string ContentRootPath { get; set; } = contentRootPath;
-            public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+            File.WriteAllText(Path.Combine(_directory, "config.json"), """{ "Groups": [] }""");
+
+            using JsonSqlThunderstormConfigurationStore store = CreateStore([]);
+
+            Assert.Empty(store.Current.Users);
+        }
+
+        [Fact]
+        public void Current_SeedFromSettings_NeverTakesUsers()
+        {
+            // Accounts are only created in Settings > Users, never by configuration or environment variables
+            using JsonSqlThunderstormConfigurationStore store = CreateStore(new Dictionary<string, string?>
+            {
+                ["SqlThunderstorm:Users:0:Username"] = "admin",
+                ["SqlThunderstorm:Users:0:PasswordHash"] = "hash",
+                ["SqlThunderstorm:Users:0:Role"] = "Admin"
+            });
+
+            Assert.Empty(store.Current.Users);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_Users_RoundTripWithTheHashVerbatim()
+        {
+            using JsonSqlThunderstormConfigurationStore store = CreateStore([]);
+            UserConfiguration user = new()
+            {
+                Id = "id-1",
+                Username = "alice",
+                PasswordHash = "AQAAAAIAAYagAAAAEhash",
+                SecurityStamp = "STAMP",
+                ConcurrencyStamp = "C1",
+                Role = AuthRole.User,
+                AccessFailedCount = 2,
+                LockoutEnd = new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero)
+            };
+
+            await store.UpdateAsync(current => new SqlThunderstormConfiguration { Groups = current.Groups, Users = [user] }, CancellationToken.None);
+
+            using JsonSqlThunderstormConfigurationStore reloaded = CreateStore([]);
+            UserConfiguration read = Assert.Single(reloaded.Current.Users);
+            Assert.Equal("alice", read.Username);
+            Assert.Equal("AQAAAAIAAYagAAAAEhash", read.PasswordHash);
+            Assert.Equal(AuthRole.User, read.Role);
+            Assert.Equal("id-1", read.Id);
+            Assert.Equal("STAMP", read.SecurityStamp);
+            Assert.Equal("C1", read.ConcurrencyStamp);
+            Assert.Equal(2, read.AccessFailedCount);
+            Assert.Equal(user.LockoutEnd, read.LockoutEnd);
+            string json = await File.ReadAllTextAsync(Path.Combine(_directory, "config.json"), TestContext.Current.CancellationToken);
+            Assert.Contains("\"PasswordHash\": \"AQAAAAIAAYagAAAAEhash\"", json);
+            Assert.Contains("\"Role\": \"User\"", json);
+        }
+
+        [Fact]
+        public void Current_IncompleteAccount_IsDropped()
+        {
+            File.WriteAllText(Path.Combine(_directory, "config.json"), """
+                { "Groups": [], "Users": [
+                    { "Username": "no-id", "PasswordHash": "hash", "SecurityStamp": "S", "ConcurrencyStamp": "C", "Role": "Admin" },
+                    { "Id": "2", "Username": "no-stamp", "PasswordHash": "hash", "ConcurrencyStamp": "C", "Role": "Admin" },
+                    { "Id": "3", "Username": "alice", "PasswordHash": "hash", "SecurityStamp": "S", "ConcurrencyStamp": "C", "Role": "Admin" } ] }
+                """);
+
+            using JsonSqlThunderstormConfigurationStore store = CreateStore([]);
+
+            Assert.Equal("alice", Assert.Single(store.Current.Users).Username);
         }
     }
 }

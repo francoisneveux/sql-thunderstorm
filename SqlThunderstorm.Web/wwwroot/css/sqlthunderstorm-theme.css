@@ -371,6 +371,9 @@ html[data-theme="light"] .qs-logo-light { display: block; }
 }
 .qs-nav-link:hover { opacity: 1; background: var(--accent-soft); color: var(--text-primary); }
 .qs-nav-link.is-active { opacity: 1; color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+/* Settings menu of the header: a nav link opening a dropdown */
+.qs-nav-menu { align-self: stretch; display: flex; }
+button.qs-nav-link { background: transparent; border: none; }
 .qs-nav-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .qs-theme-toggle { display: flex; border: 1px solid var(--border-bright); overflow: hidden; }
@@ -663,6 +666,9 @@ html[data-theme="light"] .btn-close { filter: none; }
 .qs-settings-sidebar { flex: 0 0 clamp(200px, var(--qs-panel-width-settings, 270px), 60vw); min-width: 0; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
 /* Same sidebar on History, with its own width */
 .qs-history-sidebar { flex-basis: clamp(200px, var(--qs-panel-width-history, 270px), 60vw); }
+/* Users: role and password side by side */
+.qs-user-locked { color: var(--error); border-color: var(--error); }
+.qs-users-grid { display: grid; grid-template-columns: minmax(140px, 200px) minmax(200px, 320px); gap: 12px; margin-top: 16px; }
 .qs-settings-sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 14px 10px; }
 .qs-settings-count { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-dim); border: 1px solid var(--border-bright); padding: 0 6px; }
 .qs-settings-filter { position: relative; padding: 0 14px 10px; }
@@ -746,14 +752,17 @@ html[data-theme="light"] .btn-close { filter: none; }
 .qs-settings-browse-tag { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-faint); }
 .qs-settings-server-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 .qs-settings-remove:hover { border-color: var(--error); color: var(--error); }
-.qs-field-error { color: var(--error); font-size: 11px; margin-top: 3px; }
-.qs-settings-layout .form-control.is-invalid { border-color: var(--error); }
+.qs-field-error { display: block; color: var(--error); font-size: 11px; margin-top: 3px; }
+.qs-field-error.field-validation-valid { display: none; }
+.form-control.input-validation-error,
+.form-select.input-validation-error { border-color: var(--error); }
 
 /* ============================================================
    History page (reuses the Settings master-detail layout)
    ============================================================ */
 .qs-history-link-top { display: flex; align-items: center; gap: 8px; }
 .qs-history-time { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; }
+.qs-history-user { display: inline-flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--text-secondary); }
 .qs-history-ago { margin-left: auto; font-size: 10.5px; color: var(--text-dim); }
 .qs-dot-stopped { background: var(--warning); }
 .qs-history-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }

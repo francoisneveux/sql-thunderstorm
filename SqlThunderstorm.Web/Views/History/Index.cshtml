@@ -1,6 +1,8 @@
 @model SqlThunderstorm.Web.Models.History.HistoryViewModel
 @using Humanizer
 @using SqlThunderstorm.Web.Models.History
+@using SqlThunderstorm.Web.Services
+@inject AuthState AuthState
 
 @{
     Translations.HistoryNamespace history = I18N.History();
@@ -8,6 +10,8 @@
     ViewData["Title"] = await history.TitleAsync();
     string? selectedId = Model.Detail?.Execution.Id;
     int retentionDays = (int)Model.Retention.TotalDays;
+    // With accounts, each execution shows who ran it (none for the executions stored while the application was public)
+    bool showUser = AuthState.IsEnabled;
 }
 
 <div class="qs-settings-layout">
@@ -34,6 +38,10 @@
                     <span class="qs-history-link-top">
                         <span class="qs-dot @HistoryDisplay.StatusDotClass(execution.Status, execution.ErrorCount)"></span>
                         <span class="qs-history-time">@HistoryDisplay.LocalTime(execution.StartedAt, Model.TimeZone, "HH:mm:ss")</span>
+                        @if (showUser && execution.ExecutedBy is not null)
+                        {
+                            <span class="qs-history-user"><i class="bi bi-person"></i>@execution.ExecutedBy</span>
+                        }
                         <span class="qs-history-ago">@execution.StartedAt.Humanize(dateToCompareAgainst: Model.Now)</span>
                     </span>
                     <span class="qs-settings-env-link-name">@string.Join(", ", execution.Sources)</span>

@@ -1,28 +1,9 @@
 @model SqlThunderstorm.Web.Models.Account.LoginForm
-@using Microsoft.AspNetCore.Mvc.ModelBinding
 
 @{
     Translations.AccountNamespace account = I18N.Account();
     ViewData["Title"] = await account.SignInTitleAsync();
-    string? formError = ErrorFor(string.Empty);
-}
-
-@functions {
-    private string? ErrorFor(string key)
-    {
-        string? error = ViewData.ModelState.TryGetValue(key, out ModelStateEntry? entry) && entry.Errors.Count > 0
-            ? entry.Errors[0].ErrorMessage
-            : null;
-
-        return error;
-    }
-
-    private string InvalidClass(string key)
-    {
-        string css = ErrorFor(key) is null ? "" : "is-invalid";
-
-        return css;
-    }
+    string? formError = ViewData.ModelState[string.Empty]?.Errors.FirstOrDefault()?.ErrorMessage;
 }
 
 <div class="qs-scroll-page">
@@ -43,20 +24,14 @@
 
             <div class="mb-3">
                 <label class="qs-settings-label" asp-for="Username">@await account.UserNameAsync()</label>
-                <input class="form-control @InvalidClass(nameof(Model.Username))" asp-for="Username" autocomplete="username" autofocus />
-                @if (ErrorFor(nameof(Model.Username)) is { } usernameError)
-                {
-                    <div class="qs-field-error">@usernameError</div>
-                }
+                <input class="form-control" asp-for="Username" autocomplete="username" autofocus />
+                <span class="qs-field-error" asp-validation-for="Username"></span>
             </div>
 
             <div class="mb-4">
                 <label class="qs-settings-label" asp-for="Password">@await account.PasswordAsync()</label>
-                <input class="form-control @InvalidClass(nameof(Model.Password))" asp-for="Password" type="password" value="" autocomplete="current-password" />
-                @if (ErrorFor(nameof(Model.Password)) is { } passwordError)
-                {
-                    <div class="qs-field-error">@passwordError</div>
-                }
+                <input class="form-control" asp-for="Password" type="password" value="" autocomplete="current-password" />
+                <span class="qs-field-error" asp-validation-for="Password"></span>
             </div>
 
             <button type="submit" class="btn btn-primary w-100" id="loginSubmit">
