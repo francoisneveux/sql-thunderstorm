@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using SqlThunderstorm.Web.Models.Account;
 using SqlThunderstorm.Web.Models.Configuration;
+using System.Buffers.Text;
 
 namespace SqlThunderstorm.Web.Services
 {
@@ -11,13 +12,14 @@ namespace SqlThunderstorm.Web.Services
     /// <see cref="ISqlThunderstormConfigurationStore.UpdateAsync"/> (one lock) and checks there, like Identity's EF store:
     /// the concurrency stamp (a write from a stale copy fails with <c>ConcurrencyFailure</c>), unique names, and the rule
     /// Identity does not know (<see cref="UserAccounts.CheckAdmins"/>: always an Admin), returned as an
-    /// <see cref="IdentityError"/> whose code is the <see cref="UserAccountError"/> name.
+    /// <see cref="IdentityError"/> whose code is the <see cref="UserAccountError"/> name. Passkeys are kept on the working
+    /// copy (<see cref="AppUser.Passkeys"/>) and saved with it, like the hash: Identity's UserManager changes them, then saves.
     /// </summary>
     public sealed class JsonUserStore(
         ISqlThunderstormConfigurationStore configurationStore,
         ILookupNormalizer normalizer,
         IdentityErrorDescriber errorDescriber)
-        : IUserPasswordStore<AppUser>, IUserSecurityStampStore<AppUser>, IUserLockoutStore<AppUser>
+        : IUserPasswordStore<AppUser>, IUserSecurityStampStore<AppUser>, IUserLockoutStore<AppUser>, IUserPasskeyStore<AppUser>
     {
         // ---------------------------------------------------------------- persistence
 
@@ -129,6 +131,49 @@ namespace SqlThunderstorm.Web.Services
             return Task.CompletedTask;
         }
 
+        // ---------------------------------------------------------------- passkeys (on the working copy)
+
+        public Task AddOrUpdatePasskeyAsync(AppUser user, UserPasskeyInfo passkey, CancellationToken cancellationToken)
+        {
+            int index = user.Passkeys.FindIndex(p => p.CredentialId.AsSpan().SequenceEqual(passkey.CredentialId));
+            if (index < 0)
+            {
+                user.Passkeys.Add(passkey);
+            }
+            else
+            {
+                user.Passkeys[index] = passkey;
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task<IList<UserPasskeyInfo>> GetPasskeysAsync(AppUser user, CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IList<UserPasskeyInfo>>([.. user.Passkeys]);
+        }
+
+        public Task<AppUser?> FindByPasskeyIdAsync(byte[] credentialId, CancellationToken cancellationToken)
+        {
+            string id = Base64Url.EncodeToString(credentialId);
+            UserConfiguration? stored = configurationStore.Current.Users
+                .FirstOrDefault(u => u.Passkeys.Any(p => string.Equals(p.CredentialId, id, StringComparison.Ordinal)));
+
+            return Task.FromResult(stored is null ? null : ToAppUser(stored));
+        }
+
+        public Task<UserPasskeyInfo?> FindPasskeyAsync(AppUser user, byte[] credentialId, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(user.Passkeys.FirstOrDefault(p => p.CredentialId.AsSpan().SequenceEqual(credentialId)));
+        }
+
+        public Task RemovePasskeyAsync(AppUser user, byte[] credentialId, CancellationToken cancellationToken)
+        {
+            user.Passkeys.RemoveAll(p => p.CredentialId.AsSpan().SequenceEqual(credentialId));
+
+            return Task.CompletedTask;
+        }
+
         public void Dispose()
         {
         }
@@ -200,7 +245,8 @@ namespace SqlThunderstorm.Web.Services
                 Role = stored.Role,
                 AccessFailedCount = stored.AccessFailedCount,
                 LockoutEnd = stored.LockoutEnd,
-                LockoutEnabled = true
+                LockoutEnabled = true,
+                Passkeys = [.. stored.Passkeys.Select(ToPasskeyInfo)]
             };
         }
 
@@ -215,7 +261,44 @@ namespace SqlThunderstorm.Web.Services
                 ConcurrencyStamp = concurrencyStamp,
                 Role = user.Role,
                 AccessFailedCount = user.AccessFailedCount,
-                LockoutEnd = user.LockoutEnd
+                LockoutEnd = user.LockoutEnd,
+                Passkeys = [.. user.Passkeys.Select(ToPasskeyConfiguration)]
+            };
+        }
+
+        private static UserPasskeyInfo ToPasskeyInfo(PasskeyConfiguration stored)
+        {
+            return new UserPasskeyInfo(
+                Base64Url.DecodeFromChars(stored.CredentialId),
+                Base64Url.DecodeFromChars(stored.PublicKey),
+                stored.CreatedAt,
+                stored.SignCount,
+                stored.Transports?.ToArray(),
+                stored.IsUserVerified,
+                stored.IsBackupEligible,
+                stored.IsBackedUp,
+                Base64Url.DecodeFromChars(stored.AttestationObject),
+                Base64Url.DecodeFromChars(stored.ClientDataJson))
+            {
+                Name = stored.Name
+            };
+        }
+
+        private static PasskeyConfiguration ToPasskeyConfiguration(UserPasskeyInfo passkey)
+        {
+            return new PasskeyConfiguration
+            {
+                CredentialId = Base64Url.EncodeToString(passkey.CredentialId),
+                PublicKey = Base64Url.EncodeToString(passkey.PublicKey),
+                Name = passkey.Name,
+                CreatedAt = passkey.CreatedAt,
+                SignCount = passkey.SignCount,
+                Transports = passkey.Transports,
+                IsUserVerified = passkey.IsUserVerified,
+                IsBackupEligible = passkey.IsBackupEligible,
+                IsBackedUp = passkey.IsBackedUp,
+                AttestationObject = Base64Url.EncodeToString(passkey.AttestationObject),
+                ClientDataJson = Base64Url.EncodeToString(passkey.ClientDataJson)
             };
         }
     }

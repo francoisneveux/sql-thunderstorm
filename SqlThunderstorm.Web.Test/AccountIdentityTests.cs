@@ -202,7 +202,8 @@ namespace SqlThunderstorm.Web.Test
                 ConcurrencyStamp = "c1",
                 Role = AuthRole.Admin,
                 AccessFailedCount = 0,
-                LockoutEnd = null
+                LockoutEnd = null,
+                Passkeys = []
             };
             using IdentityTestHost host = new(old);
 

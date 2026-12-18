@@ -58,10 +58,56 @@ namespace SqlThunderstorm.Web.Controllers
             }
             else
             {
-                await HttpContext.SignInAsync(
-                    CookieAuthenticationDefaults.AuthenticationScheme,
-                    UserSession.CreatePrincipal(login.User, CookieAuthenticationDefaults.AuthenticationScheme));
+                await UserSession.SignInAsync(HttpContext, login.User);
                 logger.LogInformation("{Username} logged in ({Role})", login.User.Username, login.User.Role);
+                result = RedirectToLocal(form.ReturnUrl);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Options of <c>navigator.credentials.get()</c> for "Sign in with a passkey" (fetched by the page script); the
+        /// challenge goes in the passkey state cookie.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PasskeyOptions()
+        {
+            IActionResult result = authState.IsEnabled
+                ? Content(await loginValidator.MakePasskeyRequestOptionsAsync(), "application/json")
+                : NotFound();
+
+            return result;
+        }
+
+        /// <summary>The credential signed by the authenticator, posted by the page script once the user chose a passkey.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PasskeyLogin(PasskeyLoginForm form)
+        {
+            IActionResult result;
+            LoginResult? login = ModelState.IsValid && authState.IsEnabled
+                ? await loginValidator.ValidatePasskeyAsync(form.CredentialJson)
+                : null;
+
+            if (!authState.IsEnabled)
+            {
+                result = RedirectToLocal(form.ReturnUrl);
+            }
+            else if (login?.User is null)
+            {
+                logger.LogWarning("Failed passkey login from {RemoteIp} ({Status})", HttpContext.Connection.RemoteIpAddress, login?.Status ?? LoginStatus.Failed);
+                ModelState.Clear();
+                ModelState.AddModelError(string.Empty, login?.Status == LoginStatus.LockedOut
+                    ? await i18N.Account().LockedOutAsync()
+                    : await i18N.Account().PasskeyFailedAsync());
+                result = View(nameof(Login), new LoginForm { Username = "", Password = "", ReturnUrl = form.ReturnUrl });
+            }
+            else
+            {
+                await UserSession.SignInAsync(HttpContext, login.User);
+                logger.LogInformation("{Username} logged in with a passkey ({Role})", login.User.Username, login.User.Role);
                 result = RedirectToLocal(form.ReturnUrl);
             }
 

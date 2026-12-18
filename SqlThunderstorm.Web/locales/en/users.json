@@ -15,6 +15,7 @@
   "password": "PASSWORD",
   "passwordNew": "At least {{length}} characters (a passphrase is fine)",
   "passwordNewComplex": "At least {{length}} characters, with upper and lower case, a digit and a symbol",
+  "passwordRules": "Password rules",
   "passwordUnchanged": "•••••• unchanged",
   "you": "you",
   "deleteUser": "Delete user",
@@ -48,5 +49,9 @@
     "roleUnknown": "Unknown role"
   },
   "locked": "locked",
-  "lockedNotice": "This account is locked after too many failed sign-ins. Saving it unlocks it."
+  "lockedNotice": "This account is locked after too many failed sign-ins. Saving it unlocks it.",
+  "passkeys": "PASSKEYS",
+  "passkeysNotice": "Only the user can add a passkey, from their own device (Your passkeys, by clicking their name at the top right). Removing one here ends every session of the account.",
+  "passkeyDeleted": "Passkey of '{{name}}' removed: the account's sessions have ended.",
+  "passkeyDeleteFailed": "The passkey of '{{name}}' could not be removed: it no longer exists or the account changed meanwhile."
 }

@@ -1,4 +1,5 @@
 @model SqlThunderstorm.Web.Models.Account.LoginForm
+@using SqlThunderstorm.Web.Models.Account
 
 @{
     Translations.AccountNamespace account = I18N.Account();
@@ -8,7 +9,7 @@
 
 <div class="qs-scroll-page">
     <div class="qs-login-page">
-        <form class="qs-login-card" method="post" asp-controller="Account" asp-action="Login" novalidate>
+        <div class="qs-login-card">
             <div class="qs-login-head">
                 <span class="qs-panel-label">@await account.SignInHeadingAsync()</span>
             </div>
@@ -20,23 +21,38 @@
                 </div>
             }
 
-            <input type="hidden" asp-for="ReturnUrl" />
+            <form method="post" asp-controller="Account" asp-action="Login" novalidate>
+                <input type="hidden" asp-for="ReturnUrl" />
 
-            <div class="mb-3">
-                <label class="qs-settings-label" asp-for="Username">@await account.UserNameAsync()</label>
-                <input class="form-control" asp-for="Username" autocomplete="username" autofocus />
-                <span class="qs-field-error" asp-validation-for="Username"></span>
-            </div>
+                <div class="mb-3">
+                    <label class="qs-settings-label" asp-for="Username">@await account.UserNameAsync()</label>
+                    <input class="form-control" asp-for="Username" autocomplete="username" autofocus />
+                    <span class="qs-field-error" asp-validation-for="Username"></span>
+                </div>
 
-            <div class="mb-4">
-                <label class="qs-settings-label" asp-for="Password">@await account.PasswordAsync()</label>
-                <input class="form-control" asp-for="Password" type="password" value="" autocomplete="current-password" />
-                <span class="qs-field-error" asp-validation-for="Password"></span>
-            </div>
+                <div class="mb-4">
+                    <label class="qs-settings-label" asp-for="Password">@await account.PasswordAsync()</label>
+                    <input class="form-control" asp-for="Password" type="password" value="" autocomplete="current-password" />
+                    <span class="qs-field-error" asp-validation-for="Password"></span>
+                </div>
 
-            <button type="submit" class="btn btn-primary w-100" id="loginSubmit">
-                <i class="bi bi-box-arrow-in-right"></i> @await account.SignInAsync()
-            </button>
-        </form>
+                <button type="submit" class="btn btn-primary w-100" id="loginSubmit">
+                    <i class="bi bi-box-arrow-in-right"></i> @await account.SignInAsync()
+                </button>
+            </form>
+
+            <div class="qs-login-or"><span>@await account.OrAsync()</span></div>
+
+            @* The page script asks the options, lets the browser sign with a passkey, puts its JSON in CredentialJson and posts *@
+            <form method="post" asp-controller="Account" asp-action="PasskeyLogin" id="passkeyLoginForm" data-role="passkey-form" data-passkey="get" data-options-url="@Url.Action("PasskeyOptions", "Account")" novalidate>
+                <input type="hidden" name="@nameof(PasskeyLoginForm.CredentialJson)" data-role="passkey-credential" />
+                <input type="hidden" name="@nameof(PasskeyLoginForm.ReturnUrl)" value="@Model.ReturnUrl" />
+                <button type="submit" class="btn btn-secondary w-100" id="passkeySignIn">
+                    <i class="bi bi-key"></i> @await account.PasskeySignInAsync()
+                </button>
+            </form>
+        </div>
     </div>
 </div>
+
+<script type="application/json" data-role="i18n">@Json.Serialize(await account.Client.ToObjectAsync())</script>

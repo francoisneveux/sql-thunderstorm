@@ -15,7 +15,7 @@ namespace SqlThunderstorm.Web.Test
 
         private static UserConfiguration Account(string id, string name, string stamp, AuthRole role)
         {
-            return new UserConfiguration { Id = id, Username = name, PasswordHash = "hash", SecurityStamp = stamp, ConcurrencyStamp = "c", Role = role, AccessFailedCount = 0, LockoutEnd = null };
+            return new UserConfiguration { Id = id, Username = name, PasswordHash = "hash", SecurityStamp = stamp, ConcurrencyStamp = "c", Role = role, AccessFailedCount = 0, LockoutEnd = null, Passkeys = [] };
         }
 
         [Fact]

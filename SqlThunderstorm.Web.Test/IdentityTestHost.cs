@@ -38,6 +38,8 @@ namespace SqlThunderstorm.Web.Test
 
         public LoginValidator Login => _scope.ServiceProvider.GetRequiredService<LoginValidator>();
 
+        public PasskeyService Passkeys => _scope.ServiceProvider.GetRequiredService<PasskeyService>();
+
         /// <summary>Another request: its own scope (UserManager, SignInManager), as two parallel HTTP requests have.</summary>
         public Scope NewScope()
         {

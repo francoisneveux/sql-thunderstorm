@@ -90,7 +90,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         // The account of the cookie is checked on every request: deleted or password changed = signed out,
         // renamed or role changed in Settings = cookie reissued
         options.Events.OnValidatePrincipal = ValidateSessionAsync;
-    });
+    })
+    // Challenge of a passkey ceremony (Identity's SignInManager), between the options and the signed credential
+    .AddPasskeyStateCookie();
 
 // Every endpoint: public while there is no account, else a signed-in user. Settings: an Admin (everyone while public).
 builder.Services.AddAuthorizationBuilder()

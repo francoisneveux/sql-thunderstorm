@@ -162,6 +162,22 @@ Accounts are handled by ASP.NET Core Identity (no database: its store is the con
   of `data/sqlthunderstorm.config.json`; the password itself is never stored. A session lasts
   `SqlThunderstorm:Auth:SessionHours` hours without activity (default 12).
 
+### Passkeys
+
+Each user can also sign in with a **passkey** (fingerprint, face, PIN or security key, WebAuthn),
+handled by ASP.NET Core Identity as well (no extra package):
+
+- A user adds their passkeys themselves, from their own device: click your name at the top right
+  (page **Passkeys**, open to both roles), name it, then **Add a passkey**. The browser or the password
+  manager stores the private key; the configuration file only keeps the public key (`Passkeys` of the account).
+- The login page offers **Sign in with a passkey** next to the password. A locked-out account stays locked.
+- Removing a passkey (on the Passkeys page, or by an Admin in Settings > Users for a lost device) ends every
+  session of the account. The password always stays: a passkey is an extra way in, not a replacement.
+- Browsers only allow passkeys on **HTTPS** (or `http://localhost`). A passkey is bound to the host name
+  it was created on: behind a reverse proxy that changes the `Host` header, set the public host name in
+  `SqlThunderstorm:Auth:Passkey:ServerDomain` (Identity's `IdentityPasskeyOptions`, which also holds
+  `UserVerificationRequirement`, `required` by default).
+
 **Upgrading from the `SQLTHUNDERSTORM_AUTH_*` variables**: they (and `SqlThunderstorm:Auth:Enabled`,
 `Username`, `Password`, `Role`, `Users`) are now ignored, and a warning at startup lists those still set.
 Until an Admin is created in Settings > Users, the application is **public**: create it right after the

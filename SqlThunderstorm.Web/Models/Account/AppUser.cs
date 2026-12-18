@@ -11,5 +11,8 @@ namespace SqlThunderstorm.Web.Models.Account
     public class AppUser : IdentityUser
     {
         public AuthRole Role { get; set; } = AuthRole.User;
+
+        /// <summary>Passkeys of the account: changed by Identity's UserManager on the copy, saved with it.</summary>
+        public List<UserPasskeyInfo> Passkeys { get; set; } = [];
     }
 }

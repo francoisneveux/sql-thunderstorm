@@ -1,0 +1,49 @@
+@model SqlThunderstorm.Web.Models.Passkeys.PasskeysViewModel
+@using SqlThunderstorm.Web.Controllers
+@using SqlThunderstorm.Web.Models.Account
+@using SqlThunderstorm.Web.Models.Passkeys
+
+@{
+    Translations.PasskeysNamespace passkeys = I18N.Passkeys();
+    ViewData["Title"] = await passkeys.TitleAsync();
+    string? message = TempData[PasskeysController.MessageTempDataKey] as string;
+    string? error = TempData[PasskeysController.ErrorTempDataKey] as string;
+}
+
+<div class="qs-scroll-page">
+    <div class="qs-passkey-page">
+        <h1>@await passkeys.TitleAsync()</h1>
+        <p class="qs-passkey-intro">@await passkeys.IntroAsync()</p>
+        <p class="qs-passkey-account"><i class="bi bi-person-circle"></i> @await passkeys.AccountAsync(name: Model.UserName)</p>
+
+        @if (message is not null)
+        {
+            <div class="qs-settings-alert qs-settings-alert-ok" id="passkeyMessage"><i class="bi bi-check-circle"></i> @message</div>
+        }
+        @if (error is not null)
+        {
+            <div class="qs-settings-alert qs-settings-alert-error" id="passkeyError" role="alert"><i class="bi bi-exclamation-triangle"></i> @error</div>
+        }
+
+        <section class="qs-license-section">
+            <h2>@await passkeys.HeadingAsync()</h2>
+            <partial name="_PasskeyList" model='new PasskeyListViewModel { Passkeys = Model.Passkeys, DeleteController = "Passkeys", DeleteAction = nameof(PasskeysController.Delete), UserName = null }' />
+        </section>
+
+        <section class="qs-license-section">
+            <h2>@await passkeys.AddHeadingAsync()</h2>
+            @* The page script asks the options, lets the browser create the passkey, puts its JSON in CredentialJson and posts *@
+            <form class="qs-passkey-add" method="post" asp-action="Add" id="passkeyAddForm" data-role="passkey-form" data-passkey="create" data-options-url="@Url.Action(nameof(PasskeysController.CreationOptions))" novalidate>
+                <input type="hidden" name="@nameof(PasskeyAddForm.CredentialJson)" data-role="passkey-credential" />
+                <div class="qs-passkey-add-name">
+                    <label class="qs-settings-label" for="passkeyName">@await passkeys.NameAsync()</label>
+                    <input class="form-control form-control-sm" id="passkeyName" name="@nameof(PasskeyAddForm.Name)" maxlength="@PasskeyLimits.NameLength" placeholder="@await passkeys.NamePlaceholderAsync()" autocomplete="off" />
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm" id="passkeyAdd"><i class="bi bi-plus-lg"></i> @await passkeys.AddAsync()</button>
+            </form>
+            <p class="qs-passkey-hint">@await passkeys.AddHintAsync()</p>
+        </section>
+    </div>
+</div>
+
+<script type="application/json" data-role="i18n">@Json.Serialize(await passkeys.Client.ToObjectAsync())</script>

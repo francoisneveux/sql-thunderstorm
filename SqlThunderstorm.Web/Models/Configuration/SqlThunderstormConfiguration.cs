@@ -2,7 +2,7 @@ namespace SqlThunderstorm.Web.Models.Configuration
 {
     // Immutable (required init, no default value): built in code, bound from the "SqlThunderstorm" section by
     // the reflection ConfigurationBinder (seed) and read from the JSON file by JsonSqlThunderstormConfigurationStore,
-    // which turns what the file or the section leaves out into an empty list / null / SqlServer.
+    // which refuses a file that leaves out a property that cannot be null.
 
     public class SqlThunderstormConfiguration
     {

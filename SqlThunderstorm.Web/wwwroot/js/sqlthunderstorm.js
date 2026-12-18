@@ -225,6 +225,7 @@ document.addEventListener('DOMContentLoaded', function () {
     applyRestoredSelection();
     initHistory();
     initBrowseDatabases();
+    initPasskeyForms();
     initPanelResizers();
 
     if (window.aspnetValidation) {
@@ -1250,6 +1251,55 @@ function initBrowseDatabases() {
     }
 
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
+
+// ── Passkeys ─────────────────────────────────────────────────
+// Forms marked data-role="passkey-form" (login: data-passkey="get", page Passkeys: "create"). On submit the options
+// made by ASP.NET Core Identity are fetched (data-options-url, with the antiforgery token of the form), the browser
+// creates or uses a passkey, its JSON goes in the hidden data-role="passkey-credential" field, then the form is posted:
+// the server verifies it and answers with a page, like any form.
+
+function passkeysSupported() {
+    return window.isSecureContext
+        && typeof window.PublicKeyCredential?.parseCreationOptionsFromJSON === 'function'
+        && typeof window.PublicKeyCredential?.parseRequestOptionsFromJSON === 'function';
+}
+
+function initPasskeyForms() {
+    document.querySelectorAll('[data-role="passkey-form"]').forEach(form => {
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (!passkeysSupported()) {
+                showError(message('unsupported'));
+                return;
+            }
+
+            const submit = form.querySelector('[type="submit"]');
+            submit.disabled = true;
+            try {
+                const response = await fetch(form.dataset.optionsUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'RequestVerificationToken': form.querySelector('input[name="__RequestVerificationToken"]').value }
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const options = await response.json();
+                const credential = form.dataset.passkey === 'create'
+                    ? await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) })
+                    : await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) });
+                form.querySelector('[data-role="passkey-credential"]').value = JSON.stringify(credential);
+                // HTMLFormElement.submit() posts without firing this handler again
+                form.submit();
+            } catch (error) {
+                submit.disabled = false;
+                if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') {
+                    showError(message('cancelled'));
+                } else {
+                    showError(message('failed', { error: error?.message ?? String(error) }));
+                }
+            }
+        });
+    });
 }
 
 // ── History page ─────────────────────────────────────────────

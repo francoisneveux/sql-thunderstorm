@@ -1,0 +1,65 @@
+@model SqlThunderstorm.Web.Models.Passkeys.PasskeyListViewModel
+@using SqlThunderstorm.Web.Models.Passkeys
+
+@{
+    Translations.PasskeysNamespace passkeys = I18N.Passkeys();
+    Translations.CommonNamespace common = I18N.Common();
+}
+
+@if (Model.Passkeys.Count == 0)
+{
+    <div class="qs-passkey-none"><i class="bi bi-key"></i> @await passkeys.NoneAsync()</div>
+}
+else
+{
+    <table class="qs-passkey-table" id="passkeyList">
+        <thead>
+            <tr>
+                <th>@await passkeys.NameAsync()</th>
+                <th>@await passkeys.CreatedAsync()</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (int i = 0; i < Model.Passkeys.Count; i++)
+            {
+                PasskeySummary passkey = Model.Passkeys[i];
+                string name = passkey.Name ?? await passkeys.UnnamedAsync();
+                string modalId = $"deletePasskeyModal-{i}";
+                <tr data-role="passkey-row">
+                    <td class="qs-passkey-name">
+                        <i class="bi bi-key"></i> @name
+                        @if (passkey.IsSynced)
+                        {
+                            <span class="qs-user-role" title="@await passkeys.SyncedHintAsync()">@await passkeys.SyncedAsync()</span>
+                        }
+                    </td>
+                    <td class="qs-passkey-date">@passkey.CreatedAt</td>
+                    <td class="qs-passkey-actions">
+                        <button type="button" class="btn btn-secondary btn-sm qs-settings-remove" title="@await passkeys.DeleteAsync()" aria-label="@await passkeys.DeleteAsync()" data-bs-toggle="modal" data-bs-target="#@modalId"><i class="bi bi-trash"></i></button>
+                        <div class="modal fade" id="@modalId" tabindex="-1" aria-labelledby="@($"{modalId}-label")" aria-hidden="true">
+                            <div class="modal-dialog">
+                                <form class="modal-content" method="post" asp-controller="@Model.DeleteController" asp-action="@Model.DeleteAction">
+                                    <input type="hidden" name="id" value="@passkey.Id" />
+                                    @if (Model.UserName is not null)
+                                    {
+                                        <input type="hidden" name="user" value="@Model.UserName" />
+                                    }
+                                    <div class="modal-header">
+                                        <h5 class="modal-title" id="@($"{modalId}-label")">@await passkeys.DeleteTitleAsync()</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await common.CloseAsync()"></button>
+                                    </div>
+                                    <div class="modal-body">@await passkeys.DeletePromptAsync(name: name)</div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await common.CancelAsync()</button>
+                                        <button type="submit" class="btn btn-danger">@await common.DeleteAsync()</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}

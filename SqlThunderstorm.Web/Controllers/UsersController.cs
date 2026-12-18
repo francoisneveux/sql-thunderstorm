@@ -1,6 +1,4 @@
 using I18Next.Net;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -27,6 +25,7 @@ namespace SqlThunderstorm.Web.Controllers
         UserManager<AppUser> userManager,
         IOptions<IdentityOptions> identityOptions,
         TimeProvider timeProvider,
+        PasskeyService passkeyService,
         II18Next i18N) : Controller
     {
         public const string MessageTempDataKey = "UsersMessage";
@@ -105,6 +104,29 @@ namespace SqlThunderstorm.Web.Controllers
             return result;
         }
 
+        /// <summary>
+        /// Removes a passkey of <paramref name="user"/> (a lost device): its sessions end (new security stamp); an admin
+        /// removing their own keeps this session. Adding one is the user's own business (page Passkeys).
+        /// </summary>
+        [HttpPost]
+        public async Task<IActionResult> DeletePasskey(string user, string id)
+        {
+            UserConfiguration? stored = UserAccounts.Find(configurationStore.Current.Users, user);
+            bool removed = stored is not null && await passkeyService.RemoveAsync(stored.Id, id);
+
+            if (removed)
+            {
+                await RefreshOwnSessionAsync(stored!.Username);
+                TempData[MessageTempDataKey] = await _text.PasskeyDeletedAsync(name: stored.Username);
+            }
+            else
+            {
+                TempData[ErrorTempDataKey] = await _text.PasskeyDeleteFailedAsync(name: user);
+            }
+
+            return RedirectToAction(nameof(Index), new { user });
+        }
+
         // ---------------------------------------------------------------- Identity
 
         /// <summary>
@@ -116,9 +138,7 @@ namespace SqlThunderstorm.Web.Controllers
             UserConfiguration? saved = UserAccounts.Find(configurationStore.Current.Users, name);
             if (saved is not null && saved.Id == User.FindFirst(ClaimTypes.NameIdentifier)?.Value)
             {
-                await HttpContext.SignInAsync(
-                    CookieAuthenticationDefaults.AuthenticationScheme,
-                    UserSession.CreatePrincipal(saved, CookieAuthenticationDefaults.AuthenticationScheme));
+                await UserSession.SignInAsync(HttpContext, saved);
             }
         }
 
@@ -190,7 +210,8 @@ namespace SqlThunderstorm.Web.Controllers
                 ConcurrencyStamp = user.ConcurrencyStamp,
                 Role = role,
                 AccessFailedCount = user.AccessFailedCount,
-                LockoutEnd = user.LockoutEnd
+                LockoutEnd = user.LockoutEnd,
+                Passkeys = user.Passkeys
             };
         }
 
@@ -267,6 +288,7 @@ namespace SqlThunderstorm.Web.Controllers
                 }).ToList(),
                 Editor = editor,
                 EditorLockedOut = edited?.LockoutEnd > now,
+                EditorPasskeys = edited is null ? [] : PasskeyService.Summaries(edited.Passkeys, ClientTimeZone.From(Request)),
                 PasswordMinLength = _passwordOptions.RequiredLength,
                 PasswordComplexity = _passwordOptions.RequireDigit || _passwordOptions.RequireLowercase
                     || _passwordOptions.RequireUppercase || _passwordOptions.RequireNonAlphanumeric,

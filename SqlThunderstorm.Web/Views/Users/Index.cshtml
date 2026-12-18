@@ -2,6 +2,7 @@
 @using SqlThunderstorm.Web.Controllers
 @using SqlThunderstorm.Web.Models.Configuration
 @using SqlThunderstorm.Web.Models.Users
+@using SqlThunderstorm.Web.Models.Passkeys
 
 @{
     Translations.UsersNamespace users = I18N.Users();
@@ -115,12 +116,27 @@
                             <span class="qs-field-error" asp-validation-for="Editor!.Role"></span>
                         </div>
                         <div>
-                            <label class="qs-settings-label" for="user-password">@await users.PasswordAsync()</label>
-                            <input class="form-control form-control-sm" id="user-password" asp-for="Editor!.Password" type="password" autocomplete="new-password" placeholder="@(isNew ? (Model.PasswordComplexity ? await users.PasswordNewComplexAsync(length: Model.PasswordMinLength.ToString()) : await users.PasswordNewAsync(length: Model.PasswordMinLength.ToString())) : await users.PasswordUnchangedAsync())" />
+                            <div class="qs-label-row">
+                                <label class="qs-settings-label" for="user-password">@await users.PasswordAsync()</label>
+                                <details class="qs-info">
+                                    <summary title="@await users.PasswordRulesAsync()" aria-label="@await users.PasswordRulesAsync()"><i class="bi bi-info-circle"></i></summary>
+                                    <p class="qs-info-text" id="user-password-hint">@(Model.PasswordComplexity ? await users.PasswordNewComplexAsync(length: Model.PasswordMinLength.ToString()) : await users.PasswordNewAsync(length: Model.PasswordMinLength.ToString()))</p>
+                                </details>
+                            </div>
+                            <input class="form-control form-control-sm" id="user-password" asp-for="Editor!.Password" type="password" autocomplete="new-password" aria-describedby="user-password-hint" placeholder="@(isNew ? null : await users.PasswordUnchangedAsync())" />
                             <span class="qs-field-error" asp-validation-for="Editor!.Password"></span>
                         </div>
                     </div>
                 </form>
+
+                @if (!isNew)
+                {
+                    <section class="qs-users-passkeys" id="userPasskeys">
+                        <span class="qs-settings-label">@await users.PasskeysAsync()</span>
+                        <p class="qs-settings-group-help">@await users.PasskeysNoticeAsync()</p>
+                        <partial name="_PasskeyList" model='new PasskeyListViewModel { Passkeys = Model.EditorPasskeys, DeleteController = "Users", DeleteAction = nameof(UsersController.DeletePasskey), UserName = editor.OriginalName }' />
+                    </section>
+                }
 
                 @if (!isNew)
                 {

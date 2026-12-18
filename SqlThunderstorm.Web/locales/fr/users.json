@@ -15,6 +15,7 @@
   "password": "MOT DE PASSE",
   "passwordNew": "{{length}} caractères minimum (une phrase convient)",
   "passwordNewComplex": "{{length}} caractères minimum, avec majuscule, minuscule, chiffre et symbole",
+  "passwordRules": "Règles du mot de passe",
   "passwordUnchanged": "•••••• inchangé",
   "you": "vous",
   "deleteUser": "Supprimer l'utilisateur",
@@ -48,5 +49,9 @@
     "roleUnknown": "Rôle inconnu"
   },
   "locked": "verrouillé",
-  "lockedNotice": "Ce compte est verrouillé après trop de connexions échouées. L'enregistrer le déverrouille."
+  "lockedNotice": "Ce compte est verrouillé après trop de connexions échouées. L'enregistrer le déverrouille.",
+  "passkeys": "PASSKEYS",
+  "passkeysNotice": "Seul l'utilisateur peut ajouter une passkey, depuis son propre appareil (Vos passkeys, en cliquant sur son nom en haut à droite). En supprimer une ici met fin à toutes les sessions du compte.",
+  "passkeyDeleted": "Passkey de '{{name}}' supprimée : les sessions du compte sont terminées.",
+  "passkeyDeleteFailed": "La passkey de '{{name}}' n'a pas pu être supprimée : elle n'existe plus ou le compte a changé entre-temps."
 }

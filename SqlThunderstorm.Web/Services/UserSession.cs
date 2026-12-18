@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using SqlThunderstorm.Web.Models.Account;
 using SqlThunderstorm.Web.Models.Configuration;
 using System.Security.Claims;
@@ -26,6 +28,14 @@ namespace SqlThunderstorm.Web.Services
                 authenticationType);
 
             return new ClaimsPrincipal(identity);
+        }
+
+        /// <summary>Opens (or reissues) the login cookie of <paramref name="user"/>, e.g. after a login or a new security stamp.</summary>
+        public static Task SignInAsync(HttpContext context, UserConfiguration user)
+        {
+            return context.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                CreatePrincipal(user, CookieAuthenticationDefaults.AuthenticationScheme));
         }
 
         public static SessionCheck Check(ClaimsPrincipal principal, IReadOnlyList<UserConfiguration> users)
