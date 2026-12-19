@@ -141,13 +141,6 @@ Log.Information("{GroupCount} group(s), {EnvironmentCount} environment(s) config
 Log.Information("Authentication {AuthState}", startupConfiguration.Users.Length > 0
     ? $"enabled ({startupConfiguration.Users.Count(u => u.Role == AuthRole.Admin)} admin, {startupConfiguration.Users.Count(u => u.Role == AuthRole.User)} user account(s))"
     : "disabled: no account, the application is public (add one in Settings > Users)");
-IReadOnlyList<string> legacyAuthSettings = LegacyAuthSettings.Find(app.Configuration);
-if (legacyAuthSettings.Count > 0)
-{
-    Log.Warning("{Settings} no longer create accounts and are ignored: accounts are managed in Settings > Users. {State}",
-        string.Join(", ", legacyAuthSettings),
-        startupConfiguration.Users.Length == 0 ? "There is no account yet: the application is PUBLIC until an Admin is created there." : "Remove these settings.");
-}
 if (startupConfiguration.Users.Length > 0 && !startupConfiguration.Users.Any(u => u.Role == AuthRole.Admin))
 {
     Log.Warning("No Admin account is configured: nobody can open Settings");
@@ -176,16 +169,16 @@ await app.RunAsync();
 static async Task ValidateSessionAsync(CookieValidatePrincipalContext context)
 {
     ISqlThunderstormConfigurationStore store = context.HttpContext.RequestServices.GetRequiredService<ISqlThunderstormConfigurationStore>();
-    SessionCheck check = UserSession.Check(context.Principal!, store.Current.Users);
+    UserConfiguration? user = UserSession.FindUser(context.Principal!, store.Current.Users);
 
-    if (check.Status == SessionStatus.Rejected)
+    if (user is null)
     {
         context.RejectPrincipal();
         await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
     }
-    else if (check.Status == SessionStatus.Changed)
+    else if (!UserSession.IsUpToDate(context.Principal!, user))
     {
-        context.ReplacePrincipal(UserSession.CreatePrincipal(check.User!, CookieAuthenticationDefaults.AuthenticationScheme));
+        context.ReplacePrincipal(UserSession.CreatePrincipal(user, CookieAuthenticationDefaults.AuthenticationScheme));
         context.ShouldRenew = true;
     }
 }
