@@ -18,6 +18,7 @@ namespace SqlThunderstorm.Web.Services
         ISqlThunderstormConfigurationStore configurationStore,
         ILogger<LoginValidator> logger)
     {
+        private static readonly LoginResult Failed = new() { Status = LoginStatus.Failed, User = null };
         private static readonly AppUser DummyUser = new();
         private static readonly string DummyHash = new PasswordHasher<AppUser>().HashPassword(DummyUser, Guid.NewGuid().ToString());
 
@@ -37,7 +38,7 @@ namespace SqlThunderstorm.Web.Services
         public async Task<LoginResult> ValidatePasskeyAsync(string credentialJson)
         {
             PasskeyAssertionResult<AppUser>? assertion = null;
-            LoginStatus status = LoginStatus.Failed;
+            LoginResult result = Failed;
 
             try
             {
@@ -53,44 +54,18 @@ namespace SqlThunderstorm.Web.Services
             {
                 logger.LogWarning("Passkey sign-in refused: {Error}", assertion.Failure.Message);
             }
-
-            string? userId = assertion is { Succeeded: true } ? assertion.User.Id : null;
-
-            if (userId is not null)
+            else if (assertion is { Succeeded: true })
             {
-                SemaphoreSlim gate = AccountGates.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
-                await gate.WaitAsync();
-                try
-                {
-                    AppUser? current = await userManager.FindByIdAsync(userId);
-                    if (current is not null && await userManager.IsLockedOutAsync(current))
-                    {
-                        status = LoginStatus.LockedOut;
-                    }
-                    else if (current is not null)
-                    {
-                        // Saves the signature counter and backup state of this sign-in (a replayed assertion then fails)
-                        IdentityResult saved = await userManager.AddOrUpdatePasskeyAsync(current, assertion!.Passkey!);
-                        status = saved.Succeeded ? LoginStatus.Succeeded : LoginStatus.Failed;
-                    }
-                }
-                finally
-                {
-                    gate.Release();
-                }
+                result = await CheckAccountAsync(assertion.User.Id, user => CheckPasskeyAsync(user, assertion.Passkey));
             }
 
-            return new LoginResult
-            {
-                Status = status,
-                User = status == LoginStatus.Succeeded ? UserAccounts.FindById(configurationStore.Current.Users, userId) : null
-            };
+            return result;
         }
 
         public async Task<LoginResult> ValidateAsync(string username, string password)
         {
             AppUser? user = await userManager.FindByNameAsync(username.Trim());
-            LoginStatus status = LoginStatus.Failed;
+            LoginResult result = Failed;
 
             if (user is null)
             {
@@ -98,29 +73,56 @@ namespace SqlThunderstorm.Web.Services
             }
             else
             {
-                SemaphoreSlim gate = AccountGates.GetOrAdd(user.Id, _ => new SemaphoreSlim(1, 1));
-                await gate.WaitAsync();
-                try
-                {
-                    // Re-read inside the gate: the previous check of this account may have just saved it
-                    AppUser? current = await userManager.FindByIdAsync(user.Id);
-                    SignInResult result = current is null
-                        ? SignInResult.Failed
-                        : await signInManager.CheckPasswordSignInAsync(current, password, lockoutOnFailure: true);
-                    status = result.Succeeded ? LoginStatus.Succeeded
-                        : result.IsLockedOut ? LoginStatus.LockedOut
-                        : LoginStatus.Failed;
-                }
-                finally
-                {
-                    gate.Release();
-                }
+                result = await CheckAccountAsync(user.Id, current => CheckPasswordAsync(current, password));
+            }
+
+            return result;
+        }
+
+        private async Task<LoginStatus> CheckPasswordAsync(AppUser user, string password)
+        {
+            SignInResult result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+
+            return result.Succeeded ? LoginStatus.Succeeded
+                : result.IsLockedOut ? LoginStatus.LockedOut
+                : LoginStatus.Failed;
+        }
+
+        private async Task<LoginStatus> CheckPasskeyAsync(AppUser user, UserPasskeyInfo passkey)
+        {
+            LoginStatus status = LoginStatus.LockedOut;
+
+            if (!await userManager.IsLockedOutAsync(user))
+            {
+                // Saves the signature counter and backup state of this sign-in (a replayed assertion then fails)
+                IdentityResult saved = await userManager.AddOrUpdatePasskeyAsync(user, passkey);
+                status = saved.Succeeded ? LoginStatus.Succeeded : LoginStatus.Failed;
+            }
+
+            return status;
+        }
+
+        /// <summary>Runs <paramref name="check"/> alone for this account, on a copy read after the previous check saved it.</summary>
+        private async Task<LoginResult> CheckAccountAsync(string userId, Func<AppUser, Task<LoginStatus>> check)
+        {
+            SemaphoreSlim gate = AccountGates.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+            LoginStatus status;
+
+            await gate.WaitAsync();
+            try
+            {
+                AppUser? user = await userManager.FindByIdAsync(userId);
+                status = user is null ? LoginStatus.Failed : await check(user);
+            }
+            finally
+            {
+                gate.Release();
             }
 
             return new LoginResult
             {
                 Status = status,
-                User = status == LoginStatus.Succeeded ? UserAccounts.FindById(configurationStore.Current.Users, user!.Id) : null
+                User = status == LoginStatus.Succeeded ? UserAccounts.FindById(configurationStore.Current.Users, userId) : null
             };
         }
     }

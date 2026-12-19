@@ -58,12 +58,31 @@ namespace SqlThunderstorm.Web.Test
             Assert.Null(database.Password);
         }
 
+        [Fact]
+        public async Task Current_FileWrittenBeforeTheAccounts_HasNoUser()
+        {
+            string path = Path.Combine(_directory, "config.json");
+            File.WriteAllText(path, """
+                { "Groups": [ { "Name": "Billing", "Environments": [ { "Name": "Dev", "Servers": [
+                    { "Engine": "SqlServer", "HostName": "sql01", "Port": 1433, "Databases": [ { "Name": "app" } ] } ] } ] } ] }
+                """);
+
+            using JsonSqlThunderstormConfigurationStore store = CreateStore([]);
+
+            Assert.Equal("Billing", Assert.Single(store.Current.Groups).Name);
+            Assert.Empty(store.Current.Users);
+            // The next save writes the list
+            await store.UpdateAsync(c => new SqlThunderstormConfiguration { Groups = c.Groups, Users = c.Users }, TestContext.Current.CancellationToken);
+            Assert.Contains("\"Users\": []", File.ReadAllText(path));
+        }
+
         [Theory]
         // A property that cannot be null left out (here the server's Engine)
         [InlineData("""{ "Groups": [ { "Name": "Billing", "Environments": [ { "Name": "Dev", "Servers": [ { "HostName": "sql01", "Port": 1433, "Databases": [] } ] } ] } ], "Users": [] }""")]
         // A list left out, or null
-        [InlineData("""{ "Groups": [] }""")]
+        [InlineData("""{ "Users": [] }""")]
         [InlineData("""{ "Groups": null, "Users": [] }""")]
+        [InlineData("""{ "Groups": [], "Users": null }""")]
         [InlineData("null")]
         public void Current_IncompleteFile_IsRefused(string json)
         {

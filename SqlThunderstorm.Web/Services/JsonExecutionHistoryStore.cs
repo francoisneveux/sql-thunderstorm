@@ -5,7 +5,6 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 
 namespace SqlThunderstorm.Web.Services
@@ -29,9 +28,7 @@ namespace SqlThunderstorm.Web.Services
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             PropertyNameCaseInsensitive = true,
-            Converters = { new JsonStringEnumConverter() },
-            // Executions stored before ExecutedBy existed lack it: read it as optional (null)
-            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { MakeExecutedByOptional } }
+            Converters = { new JsonStringEnumConverter() }
         };
 
         private readonly string _directoryPath = Path.GetFullPath(options.Value.Path, hostEnvironment.ContentRootPath);
@@ -254,17 +251,6 @@ namespace SqlThunderstorm.Web.Services
             };
 
             return summary;
-        }
-
-        private static void MakeExecutedByOptional(JsonTypeInfo typeInfo)
-        {
-            if (typeInfo.Type == typeof(ExecutionRecord))
-            {
-                foreach (JsonPropertyInfo property in typeInfo.Properties.Where(p => p.Name == "executedBy"))
-                {
-                    property.IsRequired = false;
-                }
-            }
         }
 
         private DateTimeOffset ExpiryThreshold()

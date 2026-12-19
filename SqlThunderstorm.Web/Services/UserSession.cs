@@ -38,30 +38,28 @@ namespace SqlThunderstorm.Web.Services
                 CreatePrincipal(user, CookieAuthenticationDefaults.AuthenticationScheme));
         }
 
-        public static SessionCheck Check(ClaimsPrincipal principal, IReadOnlyList<UserConfiguration> users)
+        /// <summary>The account of the session; null when it was deleted or its security stamp changed (the session ends).</summary>
+        public static UserConfiguration? FindUser(ClaimsPrincipal principal, IReadOnlyList<UserConfiguration> users)
         {
-            UserConfiguration? user = UserAccounts.FindById(users, principal.FindFirst(ClaimTypes.NameIdentifier)?.Value);
-            string? stamp = principal.FindFirst(SecurityStampClaim)?.Value;
-            SessionStatus status = user is null || stamp is null || !string.Equals(stamp, user.SecurityStamp, StringComparison.Ordinal)
-                ? SessionStatus.Rejected
-                : principal.IsInRole(user.Role.ToString()) && string.Equals(principal.Identity?.Name, user.Username, StringComparison.Ordinal)
-                    ? SessionStatus.Valid
-                    : SessionStatus.Changed;
+            UserConfiguration? user = UserAccounts.FindById(users, principal.FindFirstValue(ClaimTypes.NameIdentifier));
 
-            return new SessionCheck { Status = status, User = status == SessionStatus.Rejected ? null : user };
+            return user?.SecurityStamp == principal.FindFirstValue(SecurityStampClaim) ? user : null;
+        }
+
+        /// <summary>False when the account was renamed or its role changed since the cookie was issued.</summary>
+        public static bool IsUpToDate(ClaimsPrincipal principal, UserConfiguration user)
+        {
+            return principal.Identity?.Name == user.Username && principal.IsInRole(user.Role.ToString());
         }
 
         /// <summary>
         /// Whether <paramref name="principal"/> may still use the application: always while there is no account, else
-        /// only a signed-in account that still exists with the same security stamp. Used where the cookie check of
-        /// <c>OnValidatePrincipal</c> does not run, e.g. on every call of an open SignalR connection.
+        /// only with a valid session. Used where the cookie check of <c>OnValidatePrincipal</c> does not run, e.g. on
+        /// every call of an open SignalR connection.
         /// </summary>
         public static bool IsAllowed(ClaimsPrincipal principal, IReadOnlyList<UserConfiguration> users)
         {
-            bool allowed = users.Count == 0
-                || (principal.Identity?.IsAuthenticated == true && Check(principal, users).Status != SessionStatus.Rejected);
-
-            return allowed;
+            return users.Count == 0 || FindUser(principal, users) is not null;
         }
     }
 }

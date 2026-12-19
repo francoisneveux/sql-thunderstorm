@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using SqlThunderstorm.Web.Models.Account;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Services;
 
@@ -29,50 +28,48 @@ namespace SqlThunderstorm.Web.Test
         }
 
         [Fact]
-        public void Check_SameAccount_IsValid()
+        public void FindUser_SameAccount_IsValid()
         {
-            SessionCheck check = UserSession.Check(UserSession.CreatePrincipal(Alice, "Cookies"), [Alice]);
+            ClaimsPrincipal principal = UserSession.CreatePrincipal(Alice, "Cookies");
 
-            Assert.Equal(SessionStatus.Valid, check.Status);
+            Assert.Same(Alice, UserSession.FindUser(principal, [Alice]));
+            Assert.True(UserSession.IsUpToDate(principal, Alice));
         }
 
         [Fact]
-        public void Check_AccountDeleted_IsRejected()
+        public void FindUser_AccountDeleted_IsRejected()
         {
             UserConfiguration bob = Account("2", "bob", "stamp-2", AuthRole.Admin);
 
-            SessionCheck check = UserSession.Check(UserSession.CreatePrincipal(Alice, "Cookies"), [bob]);
-
-            Assert.Equal(SessionStatus.Rejected, check.Status);
+            Assert.Null(UserSession.FindUser(UserSession.CreatePrincipal(Alice, "Cookies"), [bob]));
         }
 
         [Fact]
-        public void Check_SecurityStampChanged_IsRejected()
+        public void FindUser_SecurityStampChanged_IsRejected()
         {
             UserConfiguration changed = Account("1", "Alice", "stamp-3", AuthRole.Admin);
 
-            SessionCheck check = UserSession.Check(UserSession.CreatePrincipal(Alice, "Cookies"), [changed]);
-
-            Assert.Equal(SessionStatus.Rejected, check.Status);
+            Assert.Null(UserSession.FindUser(UserSession.CreatePrincipal(Alice, "Cookies"), [changed]));
         }
 
         [Fact]
-        public void Check_RoleChanged_IsRenewedWithTheNewRole()
+        public void FindUser_RoleOrNameChanged_IsFoundButNotUpToDate()
         {
             UserConfiguration demoted = Account("1", "Alice", "stamp-1", AuthRole.User);
 
-            SessionCheck check = UserSession.Check(UserSession.CreatePrincipal(Alice, "Cookies"), [demoted]);
+            ClaimsPrincipal principal = UserSession.CreatePrincipal(Alice, "Cookies");
 
-            Assert.Equal(SessionStatus.Changed, check.Status);
-            Assert.Same(demoted, check.User);
+            Assert.Same(demoted, UserSession.FindUser(principal, [demoted]));
+            Assert.False(UserSession.IsUpToDate(principal, demoted));
+            Assert.False(UserSession.IsUpToDate(principal, Alice with { Username = "Alicia" }));
         }
 
         [Fact]
-        public void Check_CookieWithoutStamp_IsRejected()
+        public void FindUser_CookieWithoutStamp_IsRejected()
         {
             ClaimsPrincipal legacy = new(new ClaimsIdentity([new Claim(ClaimTypes.Name, "Alice"), new Claim(ClaimTypes.Role, "Admin")], "Cookies"));
 
-            Assert.Equal(SessionStatus.Rejected, UserSession.Check(legacy, [Alice]).Status);
+            Assert.Null(UserSession.FindUser(legacy, [Alice]));
         }
 
         [Fact]

@@ -114,17 +114,15 @@ namespace SqlThunderstorm.Web.Controllers
             if (ModelState.IsValid)
             {
                 await configurationStore.UpdateAsync(current => form.OriginalName is null
-                    ? new SqlThunderstormConfiguration
+                    ? current with
                     {
-                        Groups = [.. current.Groups, new GroupConfiguration { Name = name, Environments = [] }],
-                        Users = current.Users
+                        Groups = [.. current.Groups, new GroupConfiguration { Name = name, Environments = [] }]
                     }
-                    : new SqlThunderstormConfiguration
+                    : current with
                     {
                         Groups = current.Groups
                             .Select(g => SameName(g.Name, form.OriginalName) ? new GroupConfiguration { Name = name, Environments = g.Environments } : g)
-                            .ToArray(),
-                        Users = current.Users
+                            .ToArray()
                     },
                     cancellationToken);
                 TempData[MessageTempDataKey] = await _text.GroupSavedAsync(name: name);
@@ -142,10 +140,9 @@ namespace SqlThunderstorm.Web.Controllers
         public async Task<IActionResult> DeleteGroup(string originalName, string? q, CancellationToken cancellationToken)
         {
             await configurationStore.UpdateAsync(
-                current => new SqlThunderstormConfiguration
+                current => current with
                 {
-                    Groups = current.Groups.Where(g => !SameName(g.Name, originalName)).ToArray(),
-                    Users = current.Users
+                    Groups = current.Groups.Where(g => !SameName(g.Name, originalName)).ToArray()
                 },
                 cancellationToken);
             TempData[MessageTempDataKey] = await _text.GroupDeletedAsync(name: originalName);
@@ -397,7 +394,7 @@ namespace SqlThunderstorm.Web.Controllers
                 return new GroupConfiguration { Name = group.Name, Environments = environments };
             }).ToArray();
 
-            return new SqlThunderstormConfiguration { Groups = groups, Users = current.Users };
+            return current with { Groups = groups };
         }
 
         private static IReadOnlyList<GroupSummary> FilterGroups(IReadOnlyList<GroupConfiguration> groups, string? filter)

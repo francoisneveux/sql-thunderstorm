@@ -194,8 +194,8 @@ namespace SqlThunderstorm.Web.Controllers
 
         /// <summary>
         /// Everything Identity and the Admin rule can refuse is checked before the first save (name, password, always
-        /// an Admin), so a refused change saves nothing. Then: name and role (one save), the new password if any
-        /// (Identity's reset: hash and new security stamp), and the lockout is lifted.
+        /// an Admin), so a refused change saves nothing. Then: name, role and end of the lockout (one save), and the new
+        /// password if any (Identity's reset: hash and new security stamp).
         /// </summary>
         private async Task<IdentityResult> EditAsync(string originalName, string name, AuthRole role, string? password)
         {
@@ -205,9 +205,10 @@ namespace SqlThunderstorm.Web.Controllers
 
             if (user is not null)
             {
-                string originalId = user.Id;
                 user.UserName = name;
                 user.Role = role;
+                user.LockoutEnd = null;
+                user.AccessFailedCount = 0;
                 List<IdentityError> errors = [];
                 foreach (IUserValidator<AppUser> validator in userManager.UserValidators)
                 {
@@ -218,7 +219,7 @@ namespace SqlThunderstorm.Web.Controllers
                     errors.AddRange((await ValidatePasswordAsync(user, password!)).Errors);
                 }
                 IReadOnlyList<UserConfiguration> users = configurationStore.Current.Users;
-                UserAccountError? adminError = UserAccounts.CheckAdmins(users, users.Select(u => u.Id == originalId ? WithRole(u, role) : u).ToList());
+                UserAccountError? adminError = UserAccounts.CheckAdmins(users, users.Select(u => u.Id == user.Id ? u with { Role = role } : u).ToList());
                 if (adminError is not null)
                 {
                     errors.Add(new IdentityError { Code = adminError.Value.ToString(), Description = adminError.Value.ToString() });
@@ -231,29 +232,7 @@ namespace SqlThunderstorm.Web.Controllers
                 result = await userManager.ResetPasswordAsync(user!, await userManager.GeneratePasswordResetTokenAsync(user!), password!);
             }
 
-            if (result.Succeeded && await userManager.IsLockedOutAsync(user!))
-            {
-                result = await userManager.ResetAccessFailedCountAsync(user!);
-                result = result.Succeeded ? await userManager.SetLockoutEndDateAsync(user!, null) : result;
-            }
-
             return result;
-        }
-
-        private static UserConfiguration WithRole(UserConfiguration user, AuthRole role)
-        {
-            return new UserConfiguration
-            {
-                Id = user.Id,
-                Username = user.Username,
-                PasswordHash = user.PasswordHash,
-                SecurityStamp = user.SecurityStamp,
-                ConcurrencyStamp = user.ConcurrencyStamp,
-                Role = role,
-                AccessFailedCount = user.AccessFailedCount,
-                LockoutEnd = user.LockoutEnd,
-                Passkeys = user.Passkeys
-            };
         }
 
         private async Task<IdentityResult> ValidatePasswordAsync(AppUser user, string password)

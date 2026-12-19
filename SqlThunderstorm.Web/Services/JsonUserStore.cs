@@ -25,19 +25,26 @@ namespace SqlThunderstorm.Web.Services
 
         public Task<IdentityResult> CreateAsync(AppUser user, CancellationToken cancellationToken)
         {
-            return ChangeAsync(user, users => ([.. users, ToConfiguration(user, user.ConcurrencyStamp!)], null), cancellationToken);
+            return SaveAsync(user, isNew: true, users => [.. users, ToConfiguration(user)], cancellationToken);
         }
 
-        public Task<IdentityResult> UpdateAsync(AppUser user, CancellationToken cancellationToken)
+        public async Task<IdentityResult> UpdateAsync(AppUser user, CancellationToken cancellationToken)
         {
-            string newStamp = Guid.NewGuid().ToString();
+            UserConfiguration saved = ToConfiguration(user) with { ConcurrencyStamp = Guid.NewGuid().ToString() };
+            IdentityResult result = await SaveAsync(user, isNew: false, users => users.Select(u => u.Id == user.Id ? saved : u), cancellationToken);
 
-            return ChangeAsync(user, users => WithStoredCopy(users, user) ?? (users.Select(u => u.Id == user.Id ? ToConfiguration(user, newStamp) : u).ToList(), null), cancellationToken, newStamp);
+            if (result.Succeeded)
+            {
+                // The working copy can be saved again
+                user.ConcurrencyStamp = saved.ConcurrencyStamp;
+            }
+
+            return result;
         }
 
         public Task<IdentityResult> DeleteAsync(AppUser user, CancellationToken cancellationToken)
         {
-            return ChangeAsync(user, users => WithStoredCopy(users, user) ?? (users.Where(u => u.Id != user.Id).ToList(), null), cancellationToken);
+            return SaveAsync(user, isNew: false, users => users.Where(u => u.Id != user.Id), cancellationToken);
         }
 
         public Task<AppUser?> FindByIdAsync(string userId, CancellationToken cancellationToken)
@@ -180,51 +187,46 @@ namespace SqlThunderstorm.Web.Services
 
         // ---------------------------------------------------------------- helpers
 
-        /// <summary>
-        /// Applies <paramref name="change"/> to the stored accounts under the store lock, unless it returns an error, the
-        /// names are no longer unique or no Admin would be left. A refused change saves nothing. On success the working
-        /// copy gets <paramref name="newConcurrencyStamp"/> (the stamp now stored), so it can be saved again.
-        /// </summary>
-        private async Task<IdentityResult> ChangeAsync(
+        /// <summary>Applies <paramref name="change"/> to the stored accounts under the store lock; a refused change saves nothing.</summary>
+        private async Task<IdentityResult> SaveAsync(
             AppUser user,
-            Func<IReadOnlyList<UserConfiguration>, (IReadOnlyList<UserConfiguration>? Users, IdentityError? Error)> change,
-            CancellationToken cancellationToken,
-            string? newConcurrencyStamp = null)
+            bool isNew,
+            Func<IReadOnlyList<UserConfiguration>, IEnumerable<UserConfiguration>> change,
+            CancellationToken cancellationToken)
         {
             IdentityError? error = null;
 
             await configurationStore.UpdateAsync(current =>
             {
-                (IReadOnlyList<UserConfiguration>? users, IdentityError? changeError) = change(current.Users);
-                UserAccountError? accountError = users is null ? null : UserAccounts.CheckAdmins(current.Users, users);
-                bool duplicateName = users is not null && users.GroupBy(u => Normalize(u.Username)).Any(g => g.Count() > 1);
-                error = changeError
-                    ?? (duplicateName ? errorDescriber.DuplicateUserName(user.UserName ?? "") : null)
-                    ?? (accountError is null ? null : new IdentityError { Code = accountError.Value.ToString(), Description = accountError.Value.ToString() });
+                UserConfiguration[] users = [.. change(current.Users)];
+                error = FindError(user, isNew, current.Users, users);
 
-                return error is null
-                    ? new SqlThunderstormConfiguration { Groups = current.Groups, Users = [.. users!] }
-                    : current;
+                return error is null ? current with { Users = users } : current;
             }, cancellationToken);
-
-            if (error is null && newConcurrencyStamp is not null)
-            {
-                user.ConcurrencyStamp = newConcurrencyStamp;
-            }
 
             return error is null ? IdentityResult.Success : IdentityResult.Failed(error);
         }
 
-        /// <summary>An error when the stored account is gone or was saved since <paramref name="user"/> was read; else null.</summary>
-        private (IReadOnlyList<UserConfiguration>? Users, IdentityError? Error)? WithStoredCopy(IReadOnlyList<UserConfiguration> users, AppUser user)
+        private IdentityError? FindError(AppUser user, bool isNew, IReadOnlyList<UserConfiguration> before, IReadOnlyList<UserConfiguration> after)
         {
-            UserConfiguration? stored = UserAccounts.FindById(users, user.Id);
-            IdentityError? error = stored is null
-                ? new IdentityError { Code = nameof(UserAccountError.NotFound), Description = nameof(UserAccountError.NotFound) }
-                : stored.ConcurrencyStamp != user.ConcurrencyStamp ? errorDescriber.ConcurrencyFailure()
-                : null;
+            UserConfiguration? stored = UserAccounts.FindById(before, user.Id);
+            UserAccountError? ruleError = !isNew && stored is null ? UserAccountError.NotFound : UserAccounts.CheckAdmins(before, after);
+            IdentityError? error = null;
 
-            return error is null ? null : (null, error);
+            if (stored is not null && stored.ConcurrencyStamp != user.ConcurrencyStamp)
+            {
+                error = errorDescriber.ConcurrencyFailure();
+            }
+            else if (after.GroupBy(u => Normalize(u.Username)).Any(g => g.Count() > 1))
+            {
+                error = errorDescriber.DuplicateUserName(user.UserName!);
+            }
+            else if (ruleError is not null)
+            {
+                error = new IdentityError { Code = ruleError.Value.ToString(), Description = ruleError.Value.ToString() };
+            }
+
+            return error;
         }
 
         private string Normalize(string name)
@@ -250,7 +252,7 @@ namespace SqlThunderstorm.Web.Services
             };
         }
 
-        private static UserConfiguration ToConfiguration(AppUser user, string concurrencyStamp)
+        private static UserConfiguration ToConfiguration(AppUser user)
         {
             return new UserConfiguration
             {
@@ -258,7 +260,7 @@ namespace SqlThunderstorm.Web.Services
                 Username = user.UserName!.Trim(),
                 PasswordHash = user.PasswordHash ?? "",
                 SecurityStamp = user.SecurityStamp ?? "",
-                ConcurrencyStamp = concurrencyStamp,
+                ConcurrencyStamp = user.ConcurrencyStamp!,
                 Role = user.Role,
                 AccessFailedCount = user.AccessFailedCount,
                 LockoutEnd = user.LockoutEnd,

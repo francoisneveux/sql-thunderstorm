@@ -179,7 +179,7 @@ namespace SqlThunderstorm.Web.Services
 
         private static SqlThunderstormConfiguration MapPasswords(SqlThunderstormConfiguration source, Func<string?, string?> map)
         {
-            SqlThunderstormConfiguration result = new()
+            SqlThunderstormConfiguration result = source with
             {
                 Groups = source.Groups.Select(group => new GroupConfiguration
                 {
@@ -202,8 +202,7 @@ namespace SqlThunderstorm.Web.Services
                             }).ToArray()
                         }).ToArray()
                     }).ToArray()
-                }).ToArray(),
-                Users = source.Users
+                }).ToArray()
             };
 
             return result;

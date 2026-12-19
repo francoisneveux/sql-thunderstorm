@@ -4,7 +4,7 @@ namespace SqlThunderstorm.Web.Models.Configuration
     /// One login account as stored in the configuration file (Settings &gt; Users). Read and written by
     /// <c>JsonUserStore</c>, the store of ASP.NET Core Identity's UserManager (working copy: <see cref="SqlThunderstorm.Web.Models.Account.AppUser"/>).
     /// </summary>
-    public class UserConfiguration
+    public sealed record UserConfiguration
     {
         /// <summary>Stable identifier (Identity's user id), kept in the login cookie: renaming keeps the session.</summary>
         public required string Id { get; init; }

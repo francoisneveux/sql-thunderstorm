@@ -179,7 +179,7 @@ handled by ASP.NET Core Identity as well (no extra package):
   `UserVerificationRequirement`, `required` by default).
 
 **Upgrading from the `SQLTHUNDERSTORM_AUTH_*` variables**: they (and `SqlThunderstorm:Auth:Enabled`,
-`Username`, `Password`, `Role`, `Users`) are now ignored, and a warning at startup lists those still set.
+`Username`, `Password`, `Role`, `Users`) are now ignored, without any warning.
 Until an Admin is created in Settings > Users, the application is **public**: create it right after the
 upgrade, then remove the variables.
 
