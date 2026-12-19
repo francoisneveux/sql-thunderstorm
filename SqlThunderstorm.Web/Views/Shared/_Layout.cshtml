@@ -103,13 +103,13 @@
             <div class="qs-header-right">
                 @if (canOpenSettings)
                 {
-                    @* Settings menu: environments (SettingsController) and login accounts (UsersController) *@
+                    @* Settings menu: login accounts (UsersController) and environments (SettingsController) *@
                     bool onSettings = IsCurrent("Settings", null) || IsCurrent("Users", null);
                     <div class="dropdown qs-nav-menu">
                         <button type="button" class="qs-nav-link @(onSettings ? "is-active" : "")" id="settingsMenuButton" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-gear"></i>@await I18N.Common().Layout.SettingsAsync()<i class="bi bi-chevron-down qs-lang-caret"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end qs-lang-menu">
-                            <li><a class="dropdown-item qs-lang-item @(IsCurrent("Settings", null) ? "active" : "")" aria-current="@(IsCurrent("Settings", null) ? "page" : null)" asp-area="" asp-controller="Settings" asp-action="Index"><i class="bi bi-collection"></i> @await I18N.Common().Layout.SettingsEnvironmentsAsync()</a></li>
                             <li><a class="dropdown-item qs-lang-item @(IsCurrent("Users", null) ? "active" : "")" aria-current="@(IsCurrent("Users", null) ? "page" : null)" asp-area="" asp-controller="Users" asp-action="Index"><i class="bi bi-people"></i> @await I18N.Common().Layout.SettingsUsersAsync()</a></li>
+                            <li><a class="dropdown-item qs-lang-item @(IsCurrent("Settings", null) ? "active" : "")" aria-current="@(IsCurrent("Settings", null) ? "page" : null)" asp-area="" asp-controller="Settings" asp-action="Index"><i class="bi bi-collection"></i> @await I18N.Common().Layout.SettingsEnvironmentsAsync()</a></li>
                         </ul>
                     </div>
                 }
@@ -119,8 +119,7 @@
                 }
                 @if (authEnabled && signedIn)
                 {
-                    @* The user name opens their passkeys (PasskeysController: any role) *@
-                    <a class="qs-user qs-user-link @(IsCurrent("Passkeys", null) ? "is-active" : "")" id="currentUser" asp-area="" asp-controller="Passkeys" asp-action="Index" title="@await I18N.Common().Layout.PasskeysAsync()"><i class="bi bi-person-circle"></i>@User.Identity!.Name<span class="qs-user-role">@(User.IsInRole(nameof(AuthRole.Admin)) ? await I18N.Common().Layout.RoleAdminAsync() : await I18N.Common().Layout.RoleUserAsync())</span><i class="bi bi-key qs-user-key"></i></a>
+                    <span class="qs-user" id="currentUser"><i class="bi bi-person-circle"></i>@User.Identity!.Name<span class="qs-user-role">@(User.IsInRole(nameof(AuthRole.Admin)) ? await I18N.Common().Layout.RoleAdminAsync() : await I18N.Common().Layout.RoleUserAsync())</span></span>
                 }
                 <div class="qs-theme-toggle">
                     <button type="button" class="qs-theme-btn" data-theme-btn="system" title="@await I18N.Common().Layout.ThemeSystemAsync()"><i class="bi bi-circle-half"></i></button>

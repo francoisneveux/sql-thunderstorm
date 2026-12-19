@@ -31,7 +31,7 @@ namespace SqlThunderstorm.Web.Models.Configuration
         /// <summary>End of the lockout after too many failed sign-ins; null = not locked.</summary>
         public required DateTimeOffset? LockoutEnd { get; init; }
 
-        /// <summary>Passkeys the user registered on their own devices (page Passkeys); empty = password only.</summary>
+        /// <summary>Passkeys added in Settings &gt; Users; empty = password only.</summary>
         public required IReadOnlyList<PasskeyConfiguration> Passkeys { get; init; }
     }
 }

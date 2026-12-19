@@ -1254,7 +1254,7 @@ function initBrowseDatabases() {
 }
 
 // ── Passkeys ─────────────────────────────────────────────────
-// Forms marked data-role="passkey-form" (login: data-passkey="get", page Passkeys: "create"). On submit the options
+// Forms marked data-role="passkey-form" (login: data-passkey="get", Settings > Users: "create"). On submit the options
 // made by ASP.NET Core Identity are fetched (data-options-url, with the antiforgery token of the form), the browser
 // creates or uses a passkey, its JSON goes in the hidden data-role="passkey-credential" field, then the form is posted:
 // the server verifies it and answers with a page, like any form.

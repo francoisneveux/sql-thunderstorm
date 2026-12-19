@@ -31,7 +31,7 @@ namespace SqlThunderstorm.Web.Services
         /// <param name="userId"></param>
         /// <param name="credentialJson">The JSON of the credential returned by <c>navigator.credentials.create()</c>.</param>
         /// <param name="name"></param>
-        public async Task<PasskeyRegistrationStatus> RegisterAsync(string userId, string credentialJson, string? name)
+        public async Task<PasskeyRegistrationStatus> RegisterAsync(string userId, string credentialJson, string name)
         {
             PasskeyAttestationResult? attestation = null;
             PasskeyRegistrationStatus status = PasskeyRegistrationStatus.Rejected;
@@ -57,7 +57,7 @@ namespace SqlThunderstorm.Web.Services
             else if (attestation is { Succeeded: true })
             {
                 AppUser? user = await userManager.FindByIdAsync(userId);
-                attestation.Passkey.Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+                attestation.Passkey.Name = name.Trim();
                 IdentityResult saved = user is null
                     ? IdentityResult.Failed(new IdentityError { Code = nameof(UserAccountError.NotFound), Description = "" })
                     : await userManager.AddOrUpdatePasskeyAsync(user, attestation.Passkey);

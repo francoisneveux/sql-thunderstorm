@@ -13,8 +13,8 @@ namespace SqlThunderstorm.Web.Models.Configuration
         /// <summary>Public key (COSE, Base64Url) checking the signature of each sign-in.</summary>
         public required string PublicKey { get; init; }
 
-        /// <summary>Name given by the user when adding it (e.g. "Work laptop"); null = unnamed.</summary>
-        public required string? Name { get; init; }
+        /// <summary>Name given by the user when adding it (e.g. "Work laptop").</summary>
+        public required string Name { get; init; }
 
         public required DateTimeOffset CreatedAt { get; init; }
 

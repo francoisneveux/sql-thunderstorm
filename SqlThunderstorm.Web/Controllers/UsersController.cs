@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using SqlThunderstorm.Web.Models.Account;
 using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Localization;
+using SqlThunderstorm.Web.Models.Passkeys;
 using SqlThunderstorm.Web.Models.Users;
 using SqlThunderstorm.Web.Services;
 using System.Security.Claims;
@@ -26,6 +27,7 @@ namespace SqlThunderstorm.Web.Controllers
         IOptions<IdentityOptions> identityOptions,
         TimeProvider timeProvider,
         PasskeyService passkeyService,
+        ILogger<UsersController> logger,
         II18Next i18N) : Controller
     {
         public const string MessageTempDataKey = "UsersMessage";
@@ -40,7 +42,7 @@ namespace SqlThunderstorm.Web.Controllers
             IReadOnlyList<UserConfiguration> users = configurationStore.Current.Users;
             UserConfiguration? selected = user is null ? users.FirstOrDefault() : UserAccounts.Find(users, user);
             UserEditForm? editor = selected is not null
-                ? new UserEditForm { OriginalName = selected.Username, Name = selected.Username, Role = selected.Role, Password = null }
+                ? new UserEditForm { OriginalName = selected.Username, Name = selected.Username, Role = selected.Role, Password = null, PasswordConfirmation = null }
                 : users.Count == 0 ? NewForm() : null;
 
             return View(BuildViewModel(editor));
@@ -77,7 +79,7 @@ namespace SqlThunderstorm.Web.Controllers
             else
             {
                 // Never send the typed password back to the browser
-                result = View(nameof(Index), BuildViewModel(form with { Password = null }));
+                result = View(nameof(Index), BuildViewModel(form with { Password = null, PasswordConfirmation = null }));
             }
 
             return result;
@@ -105,8 +107,47 @@ namespace SqlThunderstorm.Web.Controllers
         }
 
         /// <summary>
+        /// Options of <c>navigator.credentials.create()</c> for a passkey of <paramref name="user"/>, asked by the page
+        /// script before it posts the credential to <see cref="AddPasskey"/>.
+        /// </summary>
+        [HttpPost]
+        public async Task<IActionResult> PasskeyOptions(string user)
+        {
+            UserConfiguration? stored = UserAccounts.Find(configurationStore.Current.Users, user);
+            IActionResult result = stored is null
+                ? NotFound()
+                : Content(await passkeyService.MakeCreationOptionsAsync(stored), "application/json");
+
+            return result;
+        }
+
+        /// <summary>Saves on the account <paramref name="user"/> the passkey just created by the admin's browser.</summary>
+        [HttpPost]
+        public async Task<IActionResult> AddPasskey(string user, PasskeyAddForm form)
+        {
+            UserConfiguration? stored = UserAccounts.Find(configurationStore.Current.Users, user);
+            PasskeyRegistrationStatus? status = stored is not null && ModelState.IsValid
+                ? await passkeyService.RegisterAsync(stored.Id, form.CredentialJson, form.Name)
+                : null;
+
+            if (status == PasskeyRegistrationStatus.Added)
+            {
+                logger.LogInformation("{Admin} added a passkey to {Username}", User.Identity?.Name, stored!.Username);
+                TempData[MessageTempDataKey] = await _text.PasskeyAddedAsync(name: stored.Username);
+            }
+            else
+            {
+                TempData[ErrorTempDataKey] = ModelState.IsValid
+                    ? await _text.PasskeyAddFailedAsync(name: user)
+                    : ModelState.Values.SelectMany(v => v.Errors).First().ErrorMessage;
+            }
+
+            return RedirectToAction(nameof(Index), new { user });
+        }
+
+        /// <summary>
         /// Removes a passkey of <paramref name="user"/> (a lost device): its sessions end (new security stamp); an admin
-        /// removing their own keeps this session. Adding one is the user's own business (page Passkeys).
+        /// removing their own keeps this session.
         /// </summary>
         [HttpPost]
         public async Task<IActionResult> DeletePasskey(string user, string id)
@@ -301,7 +342,7 @@ namespace SqlThunderstorm.Web.Controllers
             // The first account must be an Admin: preselect it
             AuthRole role = configurationStore.Current.Users.Length == 0 ? AuthRole.Admin : AuthRole.User;
 
-            return new UserEditForm { OriginalName = null, Name = "", Role = role, Password = null };
+            return new UserEditForm { OriginalName = null, Name = "", Role = role, Password = null, PasswordConfirmation = null };
         }
     }
 }

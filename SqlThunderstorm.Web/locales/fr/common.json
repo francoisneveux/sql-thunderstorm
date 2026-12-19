@@ -24,8 +24,7 @@
     "themeLight": "Clair",
     "settingsEnvironments": "Environnements",
     "settingsUsers": "Utilisateurs",
-    "language": "Langue",
-    "passkeys": "Vos passkeys"
+    "language": "Langue"
   },
   "messages": {
     "error": "Erreur",

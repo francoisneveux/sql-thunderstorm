@@ -12,7 +12,7 @@ Run your SQL scripts on many databases at once and compare the results side by s
     <img src="demo/sql-thunderstorm-demo.gif" alt="SQL Thunderstorm demo: one script run on several databases in parallel" width="960">
   </a>
   <br>
-  <a href="demo/sql-thunderstorm-demo.mp4">Watch the full demo (3 min, with sound)</a>
+  <a href="demo/sql-thunderstorm-demo.mp4">Watch the full demo (4 min, with sound)</a>
 </p>
 
 SQL Thunderstorm is an ASP.NET Core (.NET 10) web application: you write SQL in a Monaco editor, pick a
@@ -167,12 +167,12 @@ Accounts are handled by ASP.NET Core Identity (no database: its store is the con
 Each user can also sign in with a **passkey** (fingerprint, face, PIN or security key, WebAuthn),
 handled by ASP.NET Core Identity as well (no extra package):
 
-- A user adds their passkeys themselves, from their own device: click your name at the top right
-  (page **Passkeys**, open to both roles), name it, then **Add a passkey**. The browser or the password
-  manager stores the private key; the configuration file only keeps the public key (`Passkeys` of the account).
+- An Admin adds passkeys in **Settings > Users**: open the account, name the passkey, then **Add a passkey**.
+  It is created on the device in use (or a phone or security key), so add it with its owner. The browser or
+  the password manager stores the private key; the configuration file only keeps the public key (`Passkeys`
+  of the account).
 - The login page offers **Sign in with a passkey** next to the password. A locked-out account stays locked.
-- Removing a passkey (on the Passkeys page, or by an Admin in Settings > Users for a lost device) ends every
-  session of the account. The password always stays: a passkey is an extra way in, not a replacement.
+- Removing a passkey (same place, e.g. for a lost device) ends every session of the account. The password always stays: a passkey is an extra way in, not a replacement.
 - Browsers only allow passkeys on **HTTPS** (or `http://localhost`). A passkey is bound to the host name
   it was created on: behind a reverse proxy that changes the `Host` header, set the public host name in
   `SqlThunderstorm:Auth:Passkey:ServerDomain` (Identity's `IdentityPasskeyOptions`, which also holds

@@ -12,7 +12,7 @@ namespace SqlThunderstorm.Web.Models.Users
         /// <summary>The account in the editor is locked (saving it unlocks it).</summary>
         public required bool EditorLockedOut { get; init; }
 
-        /// <summary>Passkeys of the account in the editor (empty for a new one): an admin can remove them.</summary>
+        /// <summary>Passkeys of the account in the editor (empty for a new one).</summary>
         public required IReadOnlyList<PasskeySummary> EditorPasskeys { get; init; }
 
         /// <summary>Minimum password length of the policy, for the hint.</summary>

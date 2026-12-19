@@ -2,7 +2,6 @@
 @using SqlThunderstorm.Web.Controllers
 @using SqlThunderstorm.Web.Models.Configuration
 @using SqlThunderstorm.Web.Models.Users
-@using SqlThunderstorm.Web.Models.Passkeys
 
 @{
     Translations.UsersNamespace users = I18N.Users();
@@ -126,6 +125,11 @@
                             <input class="form-control form-control-sm" id="user-password" asp-for="Editor!.Password" type="password" autocomplete="new-password" aria-describedby="user-password-hint" placeholder="@(isNew ? null : await users.PasswordUnchangedAsync())" />
                             <span class="qs-field-error" asp-validation-for="Editor!.Password"></span>
                         </div>
+                        <div class="qs-users-confirm">
+                            <label class="qs-settings-label" for="user-password-confirmation">@await users.PasswordConfirmationAsync()</label>
+                            <input class="form-control form-control-sm" id="user-password-confirmation" asp-for="Editor!.PasswordConfirmation" type="password" autocomplete="new-password" />
+                            <span class="qs-field-error" asp-validation-for="Editor!.PasswordConfirmation"></span>
+                        </div>
                     </div>
                 </form>
 
@@ -134,7 +138,7 @@
                     <section class="qs-users-passkeys" id="userPasskeys">
                         <span class="qs-settings-label">@await users.PasskeysAsync()</span>
                         <p class="qs-settings-group-help">@await users.PasskeysNoticeAsync()</p>
-                        <partial name="_PasskeyList" model='new PasskeyListViewModel { Passkeys = Model.EditorPasskeys, DeleteController = "Users", DeleteAction = nameof(UsersController.DeletePasskey), UserName = editor.OriginalName }' />
+                        <partial name="_Passkeys" model="Model" />
                     </section>
                 }
 

@@ -15,7 +15,7 @@ namespace SqlThunderstorm.Web.Test
     {
         private const string GoodPassword = "correct horse battery";
 
-        private static UserPasskeyInfo Passkey(byte id, string? name = null)
+        private static UserPasskeyInfo Passkey(byte id, string name = "Laptop")
         {
             return new UserPasskeyInfo([id, 2, 3], [4, 5, 6], new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero), 0,
                 ["internal"], isUserVerified: true, isBackupEligible: true, isBackedUp: false, [7], [8])

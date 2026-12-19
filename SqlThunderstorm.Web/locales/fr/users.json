@@ -13,6 +13,7 @@
   "roleAdmin": "Admin",
   "roleUser": "Utilisateur",
   "password": "MOT DE PASSE",
+  "passwordConfirmation": "CONFIRMER LE MOT DE PASSE",
   "passwordNew": "{{length}} caractères minimum (une phrase convient)",
   "passwordNewComplex": "{{length}} caractères minimum, avec majuscule, minuscule, chiffre et symbole",
   "passwordRules": "Règles du mot de passe",
@@ -45,13 +46,16 @@
   "validation": {
     "nameRequired": "Le nom d'utilisateur est obligatoire",
     "nameLength": "Le nom d'utilisateur doit faire au plus 128 caractères",
+    "passwordMismatch": "Les deux mots de passe sont différents",
     "passwordLength": "Le mot de passe doit faire au plus 256 caractères",
     "roleUnknown": "Rôle inconnu"
   },
   "locked": "verrouillé",
   "lockedNotice": "Ce compte est verrouillé après trop de connexions échouées. L'enregistrer le déverrouille.",
   "passkeys": "PASSKEYS",
-  "passkeysNotice": "Seul l'utilisateur peut ajouter une passkey, depuis son propre appareil (Vos passkeys, en cliquant sur son nom en haut à droite). En supprimer une ici met fin à toutes les sessions du compte.",
+  "passkeysNotice": "Une passkey permet de se connecter sans mot de passe. Elle est créée sur l'appareil que vous utilisez en ce moment (ou un téléphone, une clé de sécurité) : ajoutez-la donc avec son propriétaire. En supprimer une met fin à toutes les sessions du compte.",
   "passkeyDeleted": "Passkey de '{{name}}' supprimée : les sessions du compte sont terminées.",
-  "passkeyDeleteFailed": "La passkey de '{{name}}' n'a pas pu être supprimée : elle n'existe plus ou le compte a changé entre-temps."
+  "passkeyDeleteFailed": "La passkey de '{{name}}' n'a pas pu être supprimée : elle n'existe plus ou le compte a changé entre-temps.",
+  "passkeyAdded": "Passkey ajoutée à '{{name}}' : elle permet maintenant de se connecter.",
+  "passkeyAddFailed": "La passkey n'a pas pu être ajoutée à '{{name}}' (demande expirée, déjà enregistrée, ou compte modifié entre-temps). Réessayez."
 }

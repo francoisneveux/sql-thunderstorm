@@ -25,5 +25,9 @@ namespace SqlThunderstorm.Web.Models.Users
         /// </summary>
         [StringLength(256, ErrorMessage = Translations.Keys.Users.Validation.PasswordLength)]
         public required string? Password { get; init; }
+
+        /// <summary>The same password typed again, so a typing mistake is not saved; empty when <see cref="Password"/> is.</summary>
+        [Compare(nameof(Password), ErrorMessage = Translations.Keys.Users.Validation.PasswordMismatch)]
+        public required string? PasswordConfirmation { get; init; }
     }
 }

@@ -290,7 +290,7 @@ namespace SqlThunderstorm.Web.Services
             {
                 CredentialId = Base64Url.EncodeToString(passkey.CredentialId),
                 PublicKey = Base64Url.EncodeToString(passkey.PublicKey),
-                Name = passkey.Name,
+                Name = passkey.Name!, // always set by PasskeyService (Identity allows null)
                 CreatedAt = passkey.CreatedAt,
                 SignCount = passkey.SignCount,
                 Transports = passkey.Transports,
