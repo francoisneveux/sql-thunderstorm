@@ -34,7 +34,7 @@ namespace SqlThunderstorm.Web.Test
         [Fact]
         public void Name_TooLong_IsRefused()
         {
-            Assert.Single(Validate(new string('a', PasskeyLimits.NameLength + 1)));
+            Assert.Single(Validate(new string('a', 64 + 1)));
         }
     }
 }

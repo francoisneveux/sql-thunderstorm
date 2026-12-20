@@ -1,15 +1,15 @@
 ﻿@using Microsoft.AspNetCore.Authorization
 @using SqlThunderstorm.Web.Models.Configuration
 @using SqlThunderstorm.Web.Services
-@inject AuthState AuthState
+@inject ISqlThunderstormConfigurationStore ConfigurationStore
 @inject IAuthorizationService AuthorizationService
 @{
     string? appVersion = AppVersion.Current;
-    bool authEnabled = AuthState.IsEnabled;
+    bool authEnabled = ConfigurationStore.IsAuthEnabled();
     bool signedIn = User.Identity?.IsAuthenticated == true;
     // With the authentication on, the navigation is hidden until the user is signed in (login page)
     bool showNavigation = !authEnabled || signedIn;
-    bool canOpenSettings = showNavigation && (await AuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)).Succeeded;
+    bool canOpenSettings = showNavigation && (await AuthorizationService.AuthorizeAsync(User, "Settings")).Succeeded;
     AppLanguage language = AppLanguages.Current;
     string requestQuery = Context.Request.QueryString.Value ?? "";
     string? currentController = ViewContext.RouteData.Values["controller"] as string;
@@ -63,7 +63,7 @@
                     if (width > 0) document.documentElement.style.setProperty('--qs-panel-width-' + key.substring(27), width + 'px');
                 }
             } catch (e) { }
-            // Browser time zone, read server-side to render dates in local time (ClientTimeZone.cs).
+            // Browser time zone, read server-side to render dates in local time.
             try {
                 var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
                 if (tz) document.cookie = 'sqlthunderstorm.tz=' + encodeURIComponent(tz) + '; path=/; max-age=31536000; samesite=lax';

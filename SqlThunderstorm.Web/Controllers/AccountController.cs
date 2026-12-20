@@ -16,14 +16,14 @@ namespace SqlThunderstorm.Web.Controllers
     [AllowAnonymous]
     public class AccountController(
         ILogger<AccountController> logger,
-        AuthState authState,
+        ISqlThunderstormConfigurationStore configurationStore,
         LoginValidator loginValidator,
         II18Next i18N) : Controller
     {
         [HttpGet]
         public IActionResult Login(string? returnUrl)
         {
-            IActionResult result = !authState.IsEnabled || User.Identity?.IsAuthenticated == true
+            IActionResult result = !configurationStore.IsAuthEnabled() || User.Identity?.IsAuthenticated == true
                 ? RedirectToLocal(returnUrl)
                 : View(new LoginForm { Username = "", Password = "", ReturnUrl = returnUrl });
 
@@ -35,11 +35,11 @@ namespace SqlThunderstorm.Web.Controllers
         public async Task<IActionResult> Login(LoginForm form)
         {
             IActionResult result;
-            LoginResult? login = ModelState.IsValid && authState.IsEnabled
+            LoginResult? login = ModelState.IsValid && configurationStore.IsAuthEnabled()
                 ? await loginValidator.ValidateAsync(form.Username, form.Password)
                 : null;
 
-            if (!authState.IsEnabled)
+            if (!configurationStore.IsAuthEnabled())
             {
                 result = RedirectToLocal(form.ReturnUrl);
             }
@@ -74,7 +74,7 @@ namespace SqlThunderstorm.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> PasskeyOptions()
         {
-            IActionResult result = authState.IsEnabled
+            IActionResult result = configurationStore.IsAuthEnabled()
                 ? Content(await loginValidator.MakePasskeyRequestOptionsAsync(), "application/json")
                 : NotFound();
 
@@ -87,11 +87,11 @@ namespace SqlThunderstorm.Web.Controllers
         public async Task<IActionResult> PasskeyLogin(PasskeyLoginForm form)
         {
             IActionResult result;
-            LoginResult? login = ModelState.IsValid && authState.IsEnabled
+            LoginResult? login = ModelState.IsValid && configurationStore.IsAuthEnabled()
                 ? await loginValidator.ValidatePasskeyAsync(form.CredentialJson)
                 : null;
 
-            if (!authState.IsEnabled)
+            if (!configurationStore.IsAuthEnabled())
             {
                 result = RedirectToLocal(form.ReturnUrl);
             }

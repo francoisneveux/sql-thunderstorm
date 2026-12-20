@@ -71,7 +71,7 @@ else
     <input type="hidden" name="@nameof(PasskeyAddForm.CredentialJson)" data-role="passkey-credential" />
     <label class="qs-settings-label" for="passkeyName">@await passkeys.NameAsync()</label>
     <div class="qs-passkey-add-row">
-        <input class="form-control form-control-sm" id="passkeyName" name="@nameof(PasskeyAddForm.Name)" required pattern=".*\S.*" title="@await passkeys.Validation.NameRequiredAsync()" maxlength="@PasskeyLimits.NameLength" placeholder="@await passkeys.NamePlaceholderAsync()" autocomplete="off" />
+        <input class="form-control form-control-sm" id="passkeyName" name="@nameof(PasskeyAddForm.Name)" required pattern=".*\S.*" title="@await passkeys.Validation.NameRequiredAsync()" maxlength="64" placeholder="@await passkeys.NamePlaceholderAsync()" autocomplete="off" />
         <button type="submit" class="btn btn-secondary btn-sm" id="passkeyAdd"><i class="bi bi-plus-lg"></i> @await passkeys.AddAsync()</button>
     </div>
 </form>

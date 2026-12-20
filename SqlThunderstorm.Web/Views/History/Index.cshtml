@@ -2,7 +2,7 @@
 @using Humanizer
 @using SqlThunderstorm.Web.Models.History
 @using SqlThunderstorm.Web.Services
-@inject AuthState AuthState
+@inject ISqlThunderstormConfigurationStore ConfigurationStore
 
 @{
     Translations.HistoryNamespace history = I18N.History();
@@ -11,7 +11,7 @@
     string? selectedId = Model.Detail?.Execution.Id;
     int retentionDays = (int)Model.Retention.TotalDays;
     // With accounts, each execution shows who ran it (none for the executions stored while the application was public)
-    bool showUser = AuthState.IsEnabled;
+    bool showUser = ConfigurationStore.IsAuthEnabled();
 }
 
 <div class="qs-settings-layout">

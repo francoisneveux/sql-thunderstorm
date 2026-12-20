@@ -18,7 +18,7 @@ namespace SqlThunderstorm.Web.Controllers
     /// included, even if not saved yet) and re-renders the form with them as checkboxes in a modal; "Add selected" appends the
     /// ones ticked.
     /// </summary>
-    [Authorize(Policy = AuthPolicies.Settings)]
+    [Authorize(Policy = "Settings")]
     [AutoValidateAntiforgeryToken]
     public class SettingsController(
         ISqlThunderstormConfigurationStore configurationStore,

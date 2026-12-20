@@ -191,7 +191,7 @@
             <div class="modal-body">
                 @if (Model.Groups.Length == 0)
                 {
-                    @if ((await AuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)).Succeeded)
+                    @if ((await AuthorizationService.AuthorizeAsync(User, "Settings")).Succeeded)
                     {
                         <p>@await home.NoGroupAsync() <a asp-controller="Settings" asp-action="Index">@await home.OpenSettingsAsync()</a></p>
                     }

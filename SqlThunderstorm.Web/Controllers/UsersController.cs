@@ -19,7 +19,7 @@ namespace SqlThunderstorm.Web.Controllers
     /// lockout are Identity's. Master-detail like Settings. No account = the application is public; saving the first one
     /// (an Admin) turns the login on at once. Saving an account also unlocks it.
     /// </summary>
-    [Authorize(Policy = AuthPolicies.Settings)]
+    [Authorize(Policy = "Settings")]
     [AutoValidateAntiforgeryToken]
     public class UsersController(
         ISqlThunderstormConfigurationStore configurationStore,
@@ -308,7 +308,7 @@ namespace SqlThunderstorm.Web.Controllers
                 }).ToList(),
                 Editor = editor,
                 EditorLockedOut = edited?.LockoutEnd > now,
-                EditorPasskeys = edited is null ? [] : PasskeyService.Summaries(edited.Passkeys, ClientTimeZone.From(Request)),
+                EditorPasskeys = edited is null ? [] : PasskeyService.Summaries(edited.Passkeys, Request.GetClientTimeZone()),
                 PasswordMinLength = _passwordOptions.RequiredLength,
                 PasswordComplexity = _passwordOptions.RequireDigit || _passwordOptions.RequireLowercase
                     || _passwordOptions.RequireUppercase || _passwordOptions.RequireNonAlphanumeric,

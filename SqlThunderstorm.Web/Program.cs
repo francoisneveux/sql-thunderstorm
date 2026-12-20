@@ -70,7 +70,6 @@ builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOpt
 AuthOptions authOptions = builder.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
 // Accounts: ASP.NET Core Identity's UserManager/SignInManager over the configuration file (JsonUserStore)
 builder.Services.AddAccounts(builder.Configuration);
-builder.Services.AddSingleton<AuthState>();
 builder.Services.AddSingleton<IAuthorizationHandler, AccountRequirementHandler>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -96,7 +95,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
 // Every endpoint: public while there is no account, else a signed-in user. Settings: an Admin (everyone while public).
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(AuthPolicies.Settings, policy => policy.AddRequirements(new AccountRequirement { AdminOnly = true }))
+    .AddPolicy("Settings", policy => policy.AddRequirements(new AccountRequirement { AdminOnly = true }))
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().AddRequirements(new AccountRequirement { AdminOnly = false }).Build());
 
 builder.Services.AddSingleton<ISqlThunderstormConfigurationStore, JsonSqlThunderstormConfigurationStore>();
