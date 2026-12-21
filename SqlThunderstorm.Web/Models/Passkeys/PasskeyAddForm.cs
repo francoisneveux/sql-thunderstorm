@@ -1,5 +1,4 @@
 using SqlThunderstorm.Web.Localization;
-using SqlThunderstorm.Web.Models.Account;
 using System.ComponentModel.DataAnnotations;
 
 namespace SqlThunderstorm.Web.Models.Passkeys

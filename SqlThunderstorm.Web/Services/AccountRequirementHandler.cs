@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using SqlThunderstorm.Web.Models.Account;
 using SqlThunderstorm.Web.Models.Configuration;
-using SqlThunderstorm.Web.Services;
 
 namespace SqlThunderstorm.Web.Services
 {

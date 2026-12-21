@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using SqlThunderstorm.Web.Models.Account;
 using SqlThunderstorm.Web.Models.Configuration;
 using System.Security.Claims;
 
