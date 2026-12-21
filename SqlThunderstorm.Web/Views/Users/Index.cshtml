@@ -1,0 +1,169 @@
+@model SqlThunderstorm.Web.Models.Users.UsersViewModel
+@using SqlThunderstorm.Web.Controllers
+@using SqlThunderstorm.Web.Models.Configuration
+@using SqlThunderstorm.Web.Models.Users
+
+@{
+    Translations.UsersNamespace users = I18N.Users();
+    Translations.CommonNamespace common = I18N.Common();
+    ViewData["Title"] = await users.TitleAsync();
+    string? message = TempData[UsersController.MessageTempDataKey] as string;
+    string? error = TempData[UsersController.ErrorTempDataKey] as string;
+    bool hasErrors = !ViewData.ModelState.IsValid;
+    UserEditForm? editor = Model.Editor;
+    bool isNew = editor is not null && editor.OriginalName is null;
+    string? formError = ViewData.ModelState[string.Empty]?.Errors.FirstOrDefault()?.ErrorMessage;
+}
+
+<div class="qs-settings-layout">
+
+    @* ---------- Sidebar: accounts ---------- *@
+    <aside class="qs-settings-sidebar" id="settings-panel">
+        <div class="qs-settings-sidebar-head">
+            <span class="qs-panel-label">@await users.AccountsAsync()</span>
+            <span class="qs-settings-count">@Model.Users.Count</span>
+        </div>
+
+        <nav class="qs-settings-env-list">
+            @if (Model.Users.Count == 0)
+            {
+                <div class="qs-settings-env-none">@await users.NoAccountAsync()</div>
+            }
+            @foreach (UserSummary user in Model.Users)
+            {
+                bool active = editor is not null && string.Equals(user.Name, editor.OriginalName, StringComparison.OrdinalIgnoreCase);
+                <a class="qs-settings-env-link @(active ? "active" : "")" asp-action="Index" asp-route-user="@user.Name">
+                    <span class="qs-settings-env-link-name"><i class="bi @(user.Role == AuthRole.Admin ? "bi-person-gear" : "bi-person")"></i> @user.Name
+                        @if (user.IsCurrent)
+                        {
+                            <span class="qs-user-role">@await users.YouAsync()</span>
+                        }
+                        @if (user.IsLockedOut)
+                        {
+                            <span class="qs-user-role qs-user-locked"><i class="bi bi-lock"></i> @await users.LockedAsync()</span>
+                        }
+                    </span>
+                    <span class="qs-settings-env-link-meta">@(user.Role == AuthRole.Admin ? await users.RoleAdminAsync() : await users.RoleUserAsync())</span>
+                </a>
+            }
+        </nav>
+
+        <div class="qs-settings-sidebar-foot">
+            <a class="btn btn-secondary btn-sm w-100 @(isNew ? "active" : "")" asp-action="New"><i class="bi bi-plus-lg"></i> @await users.AddUserAsync()</a>
+            <div class="qs-settings-file" title="@Model.ConfigFilePath"><i class="bi bi-hdd"></i> @Model.ConfigFilePath</div>
+        </div>
+    </aside>
+    <partial name="_PanelResizer" model='new PanelResizerViewModel { Name = "settings", Label = await users.PanelNameAsync() }' />
+
+    @* ---------- Detail: one account ---------- *@
+    <section class="qs-settings-detail">
+        <div class="qs-settings-detail-inner">
+
+            @if (message is not null)
+            {
+                <div class="qs-settings-alert qs-settings-alert-ok"><i class="bi bi-check-circle"></i> @message</div>
+            }
+            @if (error is not null)
+            {
+                <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> @error</div>
+            }
+
+            <p class="qs-settings-group-help">
+                @(Model.Users.Count == 0 ? await users.PublicNoticeAsync() : await users.LoginNoticeAsync())
+            </p>
+
+            @if (editor is null)
+            {
+                <div class="qs-empty-state qs-settings-empty">
+                    <i class="bi bi-people qs-empty-icon"></i>
+                    <div>@await users.EmptyStateAsync()</div>
+                </div>
+            }
+            else
+            {
+                <form method="post" asp-action="Save" autocomplete="off" novalidate>
+                    <input type="hidden" asp-for="Editor!.OriginalName" />
+                    <div class="qs-settings-detail-head">
+                        <div class="qs-settings-grow">
+                            <label class="qs-settings-label" for="user-name">@(isNew ? await users.NewUserAsync() : await users.UserAsync())</label>
+                            <input class="form-control qs-settings-env-name" id="user-name" asp-for="Editor!.Name" placeholder="@await users.NamePlaceholderAsync()" autocomplete="off" />
+                            <span class="qs-field-error" asp-validation-for="Editor!.Name"></span>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-floppy"></i> @await common.SaveAsync()</button>
+                        @if (!isNew)
+                        {
+                            <button type="button" class="btn btn-secondary btn-sm qs-settings-remove" title="@await users.DeleteUserAsync()" data-bs-toggle="modal" data-bs-target="#deleteUserModal"><i class="bi bi-trash"></i></button>
+                        }
+                    </div>
+
+                    @if (Model.EditorLockedOut)
+                    {
+                        <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-lock"></i> @await users.LockedNoticeAsync()</div>
+                    }
+                    @if (hasErrors)
+                    {
+                        <div class="qs-settings-alert qs-settings-alert-error"><i class="bi bi-exclamation-triangle"></i> @(formError ?? await users.NotSavedAsync())</div>
+                    }
+
+                    <div class="qs-users-grid">
+                        <div>
+                            <label class="qs-settings-label" for="user-role">@await users.RoleAsync()</label>
+                            <select class="form-select form-select-sm" id="user-role" asp-for="Editor!.Role">
+                                <option value="@AuthRole.Admin">@await users.RoleAdminAsync()</option>
+                                <option value="@AuthRole.User">@await users.RoleUserAsync()</option>
+                            </select>
+                            <span class="qs-field-error" asp-validation-for="Editor!.Role"></span>
+                        </div>
+                        <div>
+                            <div class="qs-label-row">
+                                <label class="qs-settings-label" for="user-password">@await users.PasswordAsync()</label>
+                                <details class="qs-info">
+                                    <summary title="@await users.PasswordRulesAsync()" aria-label="@await users.PasswordRulesAsync()"><i class="bi bi-info-circle"></i></summary>
+                                    <p class="qs-info-text" id="user-password-hint">@(Model.PasswordComplexity ? await users.PasswordNewComplexAsync(length: Model.PasswordMinLength.ToString()) : await users.PasswordNewAsync(length: Model.PasswordMinLength.ToString()))</p>
+                                </details>
+                            </div>
+                            <input class="form-control form-control-sm" id="user-password" asp-for="Editor!.Password" type="password" autocomplete="new-password" aria-describedby="user-password-hint" placeholder="@(isNew ? null : await users.PasswordUnchangedAsync())" />
+                            <span class="qs-field-error" asp-validation-for="Editor!.Password"></span>
+                        </div>
+                        <div class="qs-users-confirm">
+                            <label class="qs-settings-label" for="user-password-confirmation">@await users.PasswordConfirmationAsync()</label>
+                            <input class="form-control form-control-sm" id="user-password-confirmation" asp-for="Editor!.PasswordConfirmation" type="password" autocomplete="new-password" />
+                            <span class="qs-field-error" asp-validation-for="Editor!.PasswordConfirmation"></span>
+                        </div>
+                    </div>
+                </form>
+
+                @if (!isNew)
+                {
+                    <section class="qs-users-passkeys" id="userPasskeys">
+                        <span class="qs-settings-label">@await users.PasskeysAsync()</span>
+                        <p class="qs-settings-group-help">@await users.PasskeysNoticeAsync()</p>
+                        <partial name="_Passkeys" model="Model" />
+                    </section>
+                }
+
+                @if (!isNew)
+                {
+                    <div class="modal fade" id="deleteUserModal" tabindex="-1" aria-labelledby="deleteUserModalLabel" aria-hidden="true">
+                        <div class="modal-dialog">
+                            <form class="modal-content" method="post" asp-action="Delete">
+                                <input type="hidden" name="originalName" value="@editor.OriginalName" />
+                                <div class="modal-header">
+                                    <h5 class="modal-title" id="deleteUserModalLabel">@await users.DeleteTitleAsync()</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await common.CloseAsync()"></button>
+                                </div>
+                                <div class="modal-body">
+                                    @await users.DeletePromptAsync(name: editor.OriginalName ?? "")
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await common.CancelAsync()</button>
+                                    <button type="submit" class="btn btn-danger">@await common.DeleteAsync()</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </section>
+</div>

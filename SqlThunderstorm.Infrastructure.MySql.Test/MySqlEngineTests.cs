@@ -157,7 +157,7 @@ namespace SqlThunderstorm.Infrastructure.MySql.Test
             long running;
             do
             {
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
                 DataResult check = await RunAsync(
                     $"SELECT COUNT(*) AS c FROM information_schema.PROCESSLIST WHERE INFO LIKE '%{marker}%' AND INFO NOT LIKE '%PROCESSLIST%'");
                 running = (long)check.Tables[0].Rows[0]["c"]!;

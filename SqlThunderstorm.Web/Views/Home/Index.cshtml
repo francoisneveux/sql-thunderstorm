@@ -1,6 +1,5 @@
 ﻿@model SqlThunderstorm.Web.Models.Configuration.SqlThunderstormConfiguration
 @using Microsoft.AspNetCore.Authorization
-@using SqlThunderstorm.Web.Services
 @inject IAuthorizationService AuthorizationService
 
 @{
@@ -191,7 +190,7 @@
             <div class="modal-body">
                 @if (Model.Groups.Length == 0)
                 {
-                    @if ((await AuthorizationService.AuthorizeAsync(User, AuthPolicies.Settings)).Succeeded)
+                    @if ((await AuthorizationService.AuthorizeAsync(User, "Settings")).Succeeded)
                     {
                         <p>@await home.NoGroupAsync() <a asp-controller="Settings" asp-action="Index">@await home.OpenSettingsAsync()</a></p>
                     }

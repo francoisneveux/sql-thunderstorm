@@ -1,0 +1,78 @@
+@model SqlThunderstorm.Web.Models.Users.UsersViewModel
+@using SqlThunderstorm.Web.Controllers
+@using SqlThunderstorm.Web.Models.Passkeys
+@* Passkeys of the account in the editor: the list (one delete modal per row) and the form adding one *@
+
+@{
+    Translations.PasskeysNamespace passkeys = I18N.Passkeys();
+    Translations.CommonNamespace common = I18N.Common();
+    string? userName = Model.Editor!.OriginalName;
+}
+
+@if (Model.EditorPasskeys.Count == 0)
+{
+    <div class="qs-passkey-none"><i class="bi bi-key"></i> @await passkeys.NoneAsync()</div>
+}
+else
+{
+    <table class="qs-passkey-table" id="passkeyList">
+        <thead>
+            <tr>
+                <th>@await passkeys.NameAsync()</th>
+                <th>@await passkeys.CreatedAsync()</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (int i = 0; i < Model.EditorPasskeys.Count; i++)
+            {
+                PasskeySummary passkey = Model.EditorPasskeys[i];
+                string modalId = $"deletePasskeyModal-{i}";
+                <tr data-role="passkey-row">
+                    <td class="qs-passkey-name">
+                        <i class="bi bi-key"></i> @passkey.Name
+                        @if (passkey.IsSynced)
+                        {
+                            <span class="qs-user-role" title="@await passkeys.SyncedHintAsync()">@await passkeys.SyncedAsync()</span>
+                        }
+                    </td>
+                    <td class="qs-passkey-date">@passkey.CreatedAt</td>
+                    <td class="qs-passkey-actions">
+                        <button type="button" class="btn btn-secondary btn-sm qs-settings-remove" title="@await passkeys.DeleteAsync()" aria-label="@await passkeys.DeleteAsync()" data-bs-toggle="modal" data-bs-target="#@modalId"><i class="bi bi-trash"></i></button>
+                        <div class="modal fade" id="@modalId" tabindex="-1" aria-labelledby="@($"{modalId}-label")" aria-hidden="true">
+                            <div class="modal-dialog">
+                                <form class="modal-content" method="post" asp-action="@nameof(UsersController.DeletePasskey)">
+                                    <input type="hidden" name="id" value="@passkey.Id" />
+                                    <input type="hidden" name="user" value="@userName" />
+                                    <div class="modal-header">
+                                        <h5 class="modal-title" id="@($"{modalId}-label")">@await passkeys.DeleteTitleAsync()</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@await common.CloseAsync()"></button>
+                                    </div>
+                                    <div class="modal-body">@await passkeys.DeletePromptAsync(name: passkey.Name)</div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">@await common.CancelAsync()</button>
+                                        <button type="submit" class="btn btn-danger">@await common.DeleteAsync()</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@* No novalidate: the browser checks the name before the script runs, so no passkey is created for a refused form.
+   The page script asks the options, lets the browser create the passkey, puts its JSON in CredentialJson and posts *@
+<form class="qs-passkey-add" method="post" asp-action="@nameof(UsersController.AddPasskey)" id="passkeyAddForm" data-role="passkey-form" data-passkey="create" data-options-url="@Url.Action(nameof(UsersController.PasskeyOptions), new { user = userName })">
+    <input type="hidden" name="user" value="@userName" />
+    <input type="hidden" name="@nameof(PasskeyAddForm.CredentialJson)" data-role="passkey-credential" />
+    <label class="qs-settings-label" for="passkeyName">@await passkeys.NameAsync()</label>
+    <div class="qs-passkey-add-row">
+        <input class="form-control form-control-sm" id="passkeyName" name="@nameof(PasskeyAddForm.Name)" required pattern=".*\S.*" title="@await passkeys.Validation.NameRequiredAsync()" maxlength="64" placeholder="@await passkeys.NamePlaceholderAsync()" autocomplete="off" />
+        <button type="submit" class="btn btn-secondary btn-sm" id="passkeyAdd"><i class="bi bi-plus-lg"></i> @await passkeys.AddAsync()</button>
+    </div>
+</form>
+
+<script type="application/json" data-role="i18n">@Json.Serialize(await passkeys.Client.ToObjectAsync())</script>

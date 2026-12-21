@@ -11,6 +11,9 @@ namespace SqlThunderstorm.Web.Models.History
 
         public required IReadOnlyList<string> Environments { get; init; }
 
+        /// <summary>Name of the signed-in account that clicked Execute (or called the API); null while the application is public, and in executions stored before.</summary>
+        public required string? ExecutedBy { get; init; }
+
         public required IReadOnlyList<string> Sources { get; init; }
 
         public required int TargetCount { get; init; }
@@ -22,7 +25,7 @@ namespace SqlThunderstorm.Web.Models.History
         /// <summary>Size of the execution file on disk.</summary>
         public required long SizeBytes { get; init; }
 
-        /// <summary>Group, environments, sources and query texts, used by the sidebar filter.</summary>
+        /// <summary>Group, environments, account, sources and query texts, used by the sidebar filter.</summary>
         public required string SearchText { get; init; }
     }
 }

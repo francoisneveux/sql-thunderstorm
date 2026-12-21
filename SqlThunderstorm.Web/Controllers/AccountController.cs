@@ -3,32 +3,27 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using SqlThunderstorm.Web.Localization;
 using SqlThunderstorm.Web.Models.Account;
-using SqlThunderstorm.Web.Models.Configuration;
 using SqlThunderstorm.Web.Services;
-using System.Security.Claims;
 
 namespace SqlThunderstorm.Web.Controllers
 {
     /// <summary>
-    /// Cookie login/logout of the optional authentication (<c>SqlThunderstorm:Auth</c>). When the
-    /// authentication is disabled, both pages just go back to Home.
+    /// Cookie login/logout with the accounts of Settings &gt; Users. While there is no account (public application),
+    /// both pages just go back to Home.
     /// </summary>
     [AllowAnonymous]
     public class AccountController(
         ILogger<AccountController> logger,
-        IOptions<AuthOptions> authOptions,
+        ISqlThunderstormConfigurationStore configurationStore,
         LoginValidator loginValidator,
         II18Next i18N) : Controller
     {
-        private readonly AuthOptions _authOptions = authOptions.Value;
-
         [HttpGet]
         public IActionResult Login(string? returnUrl)
         {
-            IActionResult result = !_authOptions.Enabled || User.Identity?.IsAuthenticated == true
+            IActionResult result = !configurationStore.IsAuthEnabled() || User.Identity?.IsAuthenticated == true
                 ? RedirectToLocal(returnUrl)
                 : View(new LoginForm { Username = "", Password = "", ReturnUrl = returnUrl });
 
@@ -40,20 +35,22 @@ namespace SqlThunderstorm.Web.Controllers
         public async Task<IActionResult> Login(LoginForm form)
         {
             IActionResult result;
-            AuthUserOptions? account = ModelState.IsValid && _authOptions.Enabled
-                ? loginValidator.Validate(form.Username, form.Password)
+            LoginResult? login = ModelState.IsValid && configurationStore.IsAuthEnabled()
+                ? await loginValidator.ValidateAsync(form.Username, form.Password)
                 : null;
 
-            if (!_authOptions.Enabled)
+            if (!configurationStore.IsAuthEnabled())
             {
                 result = RedirectToLocal(form.ReturnUrl);
             }
-            else if (account is null)
+            else if (login?.User is null)
             {
-                if (ModelState.IsValid)
+                if (login is not null)
                 {
-                    logger.LogWarning("Failed login for {Username} from {RemoteIp}", form.Username, HttpContext.Connection.RemoteIpAddress);
-                    ModelState.AddModelError(string.Empty, await i18N.Account().InvalidCredentialsAsync());
+                    logger.LogWarning("Failed login for {Username} from {RemoteIp} ({Status})", form.Username, HttpContext.Connection.RemoteIpAddress, login.Status);
+                    ModelState.AddModelError(string.Empty, login.Status == LoginStatus.LockedOut
+                        ? await i18N.Account().LockedOutAsync()
+                        : await i18N.Account().InvalidCredentialsAsync());
                 }
 
                 // Never send the typed password back to the browser
@@ -61,11 +58,56 @@ namespace SqlThunderstorm.Web.Controllers
             }
             else
             {
-                ClaimsIdentity identity = new(
-                    [new Claim(ClaimTypes.Name, account.Username!), new Claim(ClaimTypes.Role, account.Role.ToString())],
-                    CookieAuthenticationDefaults.AuthenticationScheme);
-                await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
-                logger.LogInformation("{Username} logged in ({Role})", account.Username, account.Role);
+                await UserSession.SignInAsync(HttpContext, login.User);
+                logger.LogInformation("{Username} logged in ({Role})", login.User.Username, login.User.Role);
+                result = RedirectToLocal(form.ReturnUrl);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Options of <c>navigator.credentials.get()</c> for "Sign in with a passkey" (fetched by the page script); the
+        /// challenge goes in the passkey state cookie.
+        /// </summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PasskeyOptions()
+        {
+            IActionResult result = configurationStore.IsAuthEnabled()
+                ? Content(await loginValidator.MakePasskeyRequestOptionsAsync(), "application/json")
+                : NotFound();
+
+            return result;
+        }
+
+        /// <summary>The credential signed by the authenticator, posted by the page script once the user chose a passkey.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PasskeyLogin(PasskeyLoginForm form)
+        {
+            IActionResult result;
+            LoginResult? login = ModelState.IsValid && configurationStore.IsAuthEnabled()
+                ? await loginValidator.ValidatePasskeyAsync(form.CredentialJson)
+                : null;
+
+            if (!configurationStore.IsAuthEnabled())
+            {
+                result = RedirectToLocal(form.ReturnUrl);
+            }
+            else if (login?.User is null)
+            {
+                logger.LogWarning("Failed passkey login from {RemoteIp} ({Status})", HttpContext.Connection.RemoteIpAddress, login?.Status ?? LoginStatus.Failed);
+                ModelState.Clear();
+                ModelState.AddModelError(string.Empty, login?.Status == LoginStatus.LockedOut
+                    ? await i18N.Account().LockedOutAsync()
+                    : await i18N.Account().PasskeyFailedAsync());
+                result = View(nameof(Login), new LoginForm { Username = "", Password = "", ReturnUrl = form.ReturnUrl });
+            }
+            else
+            {
+                await UserSession.SignInAsync(HttpContext, login.User);
+                logger.LogInformation("{Username} logged in with a passkey ({Role})", login.User.Username, login.User.Role);
                 result = RedirectToLocal(form.ReturnUrl);
             }
 
@@ -85,7 +127,7 @@ namespace SqlThunderstorm.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
         {
-            if (_authOptions.Enabled)
+            if (User.Identity?.IsAuthenticated == true)
             {
                 await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             }

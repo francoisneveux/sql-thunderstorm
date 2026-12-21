@@ -29,10 +29,9 @@ namespace SqlThunderstorm.Web.Services
             PropertyNameCaseInsensitive = true,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             Converters = { new JsonStringEnumConverter() },
-            // The models are "required" for the code that builds them, but the file omits null values
-            // (WhenWritingNull) and may lack a property (Engine of an older file): read them as optional,
-            // Complete fills what is missing.
-            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { MakePropertiesOptional } }
+            RespectNullableAnnotations = true,
+            // A nullable property left out (null values are not written) is null; every other one stays required
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { NullableIsOptional } }
         };
 
         private readonly IDataProtector _protector = dataProtectionProvider.CreateProtector("SqlThunderstorm.Configuration.Password");
@@ -52,10 +51,15 @@ namespace SqlThunderstorm.Web.Services
             await _saveLock.WaitAsync(cancellationToken);
             try
             {
-                SqlThunderstormConfiguration current = update(Current);
-                WriteFile(MapPasswords(current, Encrypt));
-                _current = current;
-                logger.LogInformation("Configuration saved to {FilePath}", _filePath);
+                SqlThunderstormConfiguration before = Current;
+                SqlThunderstormConfiguration current = update(before);
+                // An update that returns the same instance (a refused change) writes nothing
+                if (!ReferenceEquals(current, before))
+                {
+                    WriteFile(MapPasswords(current, Encrypt));
+                    _current = current;
+                    logger.LogInformation("Configuration saved to {FilePath}", _filePath);
+                }
             }
             finally
             {
@@ -88,7 +92,8 @@ namespace SqlThunderstorm.Web.Services
             try
             {
                 string json = File.ReadAllText(_filePath);
-                stored = JsonSerializer.Deserialize<SqlThunderstormConfiguration>(json, SerializerOptions) ?? Empty();
+                stored = JsonSerializer.Deserialize<SqlThunderstormConfiguration>(json, SerializerOptions)
+                    ?? throw new JsonException("The file holds null instead of a configuration.");
             }
             catch (JsonException ex)
             {
@@ -97,13 +102,17 @@ namespace SqlThunderstorm.Web.Services
 
             logger.LogInformation("Configuration loaded from {FilePath}", _filePath);
 
-            return MapPasswords(Complete(stored), Decrypt);
+            return MapPasswords(stored, Decrypt);
         }
 
         private SqlThunderstormConfiguration Seed()
         {
-            SqlThunderstormConfiguration seed = Complete(
-                configuration.GetSection("SqlThunderstorm").Get<SqlThunderstormConfiguration>() ?? Empty());
+            // Only the groups: accounts are created in Settings > Users, never by configuration or environment variables
+            SqlThunderstormConfiguration seed = new()
+            {
+                Groups = configuration.GetSection("SqlThunderstorm:Groups").Get<GroupConfiguration[]>() ?? [],
+                Users = []
+            };
 
             try
             {
@@ -160,53 +169,17 @@ namespace SqlThunderstorm.Web.Services
             return result;
         }
 
-        private static SqlThunderstormConfiguration Empty()
+        private static void NullableIsOptional(JsonTypeInfo typeInfo)
         {
-            return new SqlThunderstormConfiguration { Groups = [] };
-        }
-
-        private static void MakePropertiesOptional(JsonTypeInfo typeInfo)
-        {
-            foreach (JsonPropertyInfo property in typeInfo.Properties)
+            foreach (JsonPropertyInfo property in typeInfo.Properties.Where(p => p.IsSetNullable))
             {
                 property.IsRequired = false;
             }
         }
 
-        /// <summary>
-        /// Replaces the lists the JSON file or the configuration section left out (null despite the
-        /// non-nullable types: neither the deserializer nor the binder runs the constructor checks) with empty ones.
-        /// A missing Engine is already <see cref="Domain.Entities.DatabaseEngine.SqlServer"/> (value 0).
-        /// </summary>
-        private static SqlThunderstormConfiguration Complete(SqlThunderstormConfiguration source)
-        {
-            SqlThunderstormConfiguration result = new()
-            {
-                Groups = (source.Groups ?? []).Select(group => new GroupConfiguration
-                {
-                    Name = group.Name,
-                    Environments = (group.Environments ?? []).Select(environment => new EnvironmentConfiguration
-                    {
-                        Name = environment.Name,
-                        Servers = (environment.Servers ?? []).Select(server => new ServerConfiguration
-                        {
-                            Engine = server.Engine,
-                            HostName = server.HostName,
-                            Port = server.Port,
-                            DefaultUserName = server.DefaultUserName,
-                            DefaultPassword = server.DefaultPassword,
-                            Databases = server.Databases ?? []
-                        }).ToArray()
-                    }).ToArray()
-                }).ToArray()
-            };
-
-            return result;
-        }
-
         private static SqlThunderstormConfiguration MapPasswords(SqlThunderstormConfiguration source, Func<string?, string?> map)
         {
-            SqlThunderstormConfiguration result = new()
+            SqlThunderstormConfiguration result = source with
             {
                 Groups = source.Groups.Select(group => new GroupConfiguration
                 {

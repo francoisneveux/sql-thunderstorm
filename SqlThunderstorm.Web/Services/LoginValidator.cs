@@ -1,46 +1,129 @@
-using Microsoft.Extensions.Options;
-using SqlThunderstorm.Web.Models.Configuration;
-using System.Security.Cryptography;
-using System.Text;
+using Microsoft.AspNetCore.Identity;
+using SqlThunderstorm.Web.Models.Account;
+using System.Collections.Concurrent;
 
 namespace SqlThunderstorm.Web.Services
 {
     /// <summary>
-    /// Checks a user name/password against the accounts of <c>SqlThunderstorm:Auth</c>. User names are
-    /// case-insensitive; passwords are compared in constant time (on their SHA-256 hashes).
+    /// Sign-in check of the login page through ASP.NET Core Identity: <see cref="SignInManager{TUser}.CheckPasswordSignInAsync"/>
+    /// verifies the password, rehashes an older hash and counts the failures (lockout). The checks of one account run
+    /// one at a time, each on a fresh copy: parallel wrong passwords cannot all read the same failure count and escape
+    /// the lockout. An unknown name is verified against a dummy hash (no hash to verify otherwise).
+    /// A passkey sign-in is verified by Identity too (<see cref="SignInManager{TUser}.PerformPasskeyAssertionAsync"/>:
+    /// challenge, origin, signature, counter); a locked-out account stays locked, and the new signature counter is saved.
     /// </summary>
-    public class LoginValidator(IOptions<AuthOptions> options)
+    public class LoginValidator(
+        UserManager<AppUser> userManager,
+        SignInManager<AppUser> signInManager,
+        ISqlThunderstormConfigurationStore configurationStore,
+        ILogger<LoginValidator> logger)
     {
-        private readonly IReadOnlyList<AuthUserOptions> _accounts = Accounts(options.Value);
+        private static readonly LoginResult Failed = new() { Status = LoginStatus.Failed, User = null };
+        private static readonly AppUser DummyUser = new();
+        private static readonly string DummyHash = new PasswordHasher<AppUser>().HashPassword(DummyUser, Guid.NewGuid().ToString());
 
-        /// <summary>The configured accounts with both a user name and a password.</summary>
-        public static IReadOnlyList<AuthUserOptions> Accounts(AuthOptions options)
+        /// <summary>One gate per account id (bounded by the number of accounts: unknown names never get one).</summary>
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> AccountGates = new();
+
+        /// <summary>
+        /// Options of <c>navigator.credentials.get()</c> for the login page (no user: the browser offers every passkey
+        /// of the site). The challenge is kept in the passkey state cookie until <see cref="ValidatePasskeyAsync"/>.
+        /// </summary>
+        public Task<string> MakePasskeyRequestOptionsAsync()
         {
-            List<AuthUserOptions> accounts = [new AuthUserOptions { Username = options.Username, Password = options.Password, Role = options.Role }];
-            accounts.AddRange(options.Users);
-
-            return accounts
-                .Where(a => !string.IsNullOrWhiteSpace(a.Username) && !string.IsNullOrEmpty(a.Password))
-                .ToList();
+            return signInManager.MakePasskeyRequestOptionsAsync(null);
         }
 
-        /// <summary>The matching account (canonical user name and role), or null when the credentials are wrong.</summary>
-        public AuthUserOptions? Validate(string username, string password)
+        /// <param name="credentialJson">The JSON of the credential returned by <c>navigator.credentials.get()</c>.</param>
+        public async Task<LoginResult> ValidatePasskeyAsync(string credentialJson)
         {
-            byte[] typedHash = SHA256.HashData(Encoding.UTF8.GetBytes(password));
-            AuthUserOptions? matched = null;
+            PasskeyAssertionResult<AppUser>? assertion = null;
+            LoginResult result = Failed;
 
-            foreach (AuthUserOptions account in _accounts)
+            try
             {
-                byte[] expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(account.Password!));
-                bool passwordMatches = CryptographicOperations.FixedTimeEquals(typedHash, expectedHash);
-                if (passwordMatches && matched is null && string.Equals(account.Username!.Trim(), username.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    matched = new AuthUserOptions { Username = account.Username.Trim(), Password = null, Role = account.Role };
-                }
+                assertion = await signInManager.PerformPasskeyAssertionAsync(credentialJson);
+            }
+            catch (InvalidOperationException exception)
+            {
+                // No ceremony state: the options cookie expired (5 minutes) or was already used
+                logger.LogWarning("Passkey sign-in without a pending challenge: {Error}", exception.Message);
             }
 
-            return matched;
+            if (assertion is { Succeeded: false })
+            {
+                logger.LogWarning("Passkey sign-in refused: {Error}", assertion.Failure.Message);
+            }
+            else if (assertion is { Succeeded: true })
+            {
+                result = await CheckAccountAsync(assertion.User.Id, user => CheckPasskeyAsync(user, assertion.Passkey));
+            }
+
+            return result;
+        }
+
+        public async Task<LoginResult> ValidateAsync(string username, string password)
+        {
+            AppUser? user = await userManager.FindByNameAsync(username.Trim());
+            LoginResult result = Failed;
+
+            if (user is null)
+            {
+                userManager.PasswordHasher.VerifyHashedPassword(DummyUser, DummyHash, password);
+            }
+            else
+            {
+                result = await CheckAccountAsync(user.Id, current => CheckPasswordAsync(current, password));
+            }
+
+            return result;
+        }
+
+        private async Task<LoginStatus> CheckPasswordAsync(AppUser user, string password)
+        {
+            SignInResult result = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+
+            return result.Succeeded ? LoginStatus.Succeeded
+                : result.IsLockedOut ? LoginStatus.LockedOut
+                : LoginStatus.Failed;
+        }
+
+        private async Task<LoginStatus> CheckPasskeyAsync(AppUser user, UserPasskeyInfo passkey)
+        {
+            LoginStatus status = LoginStatus.LockedOut;
+
+            if (!await userManager.IsLockedOutAsync(user))
+            {
+                // Saves the signature counter and backup state of this sign-in (a replayed assertion then fails)
+                IdentityResult saved = await userManager.AddOrUpdatePasskeyAsync(user, passkey);
+                status = saved.Succeeded ? LoginStatus.Succeeded : LoginStatus.Failed;
+            }
+
+            return status;
+        }
+
+        /// <summary>Runs <paramref name="check"/> alone for this account, on a copy read after the previous check saved it.</summary>
+        private async Task<LoginResult> CheckAccountAsync(string userId, Func<AppUser, Task<LoginStatus>> check)
+        {
+            SemaphoreSlim gate = AccountGates.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+            LoginStatus status;
+
+            await gate.WaitAsync();
+            try
+            {
+                AppUser? user = await userManager.FindByIdAsync(userId);
+                status = user is null ? LoginStatus.Failed : await check(user);
+            }
+            finally
+            {
+                gate.Release();
+            }
+
+            return new LoginResult
+            {
+                Status = status,
+                User = status == LoginStatus.Succeeded ? UserAccounts.FindById(configurationStore.Current.Users, userId) : null
+            };
         }
     }
 }

@@ -6,6 +6,8 @@ const path = require('path');
 const BASE = process.argv[2];
 const OUT = path.join(__dirname, 'out', 'video');
 const W = 1280, H = 760;
+// Account created in the throwaway instance of the demo (typed masked)
+const ACCOUNT = { name: 'alice', password: 'Thunder-Storm-26' };
 
 const FILES = {
   order: ['products.sql', 'multi-select.sql', 'update.sql', 'add-index.sql', 'drop-index.sql', 'list-indexes.sql'],
@@ -69,6 +71,12 @@ const overlay = `
     }
   }, FILES);
   const page = await context.newPage();
+  // Virtual authenticator of Chromium: answers the passkey requests without the system dialog
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }
+  });
   // Sound events (ms since the video started), muxed as clicks/keys afterwards by sound.py
   const t0 = Date.now();
   const events = [];
@@ -131,8 +139,14 @@ const overlay = `
     await wait(ms);
   };
 
+  // Opens a page of the Settings menu of the header
+  const openSettings = async (controller, pause = 1400) => {
+    await click(page.locator('#settingsMenuButton'), 700);
+    await click(page.locator(`#settingsMenuButton + ul a[href$="/${controller}"]`), pause);
+  };
+
   // 1. Home
-  await page.goto(`${BASE}/`);
+  await page.goto(`${BASE}/en`);
   await page.mouse.move(W / 2, H / 2);
   await wait(1200);
   await caption('SQL Thunderstorm: one SQL script, run on many databases in parallel', 2600);
@@ -187,7 +201,7 @@ const overlay = `
 
   // 7. History (results stored server-side, 7 days by default)
   await caption('Every execution is kept on the server (7 days by default)', 300);
-  await click(page.locator('a.qs-home', { hasText: 'History' }), 1400);
+  await click(page.locator('a.qs-nav-link', { hasText: 'History' }), 1400);
   await caption('History: every execution, most recent first', 2800);
   const historyLink = (file) => page.locator('[data-history-id]', { hasText: file }).first();
   await caption('One click loads an execution without reloading the page', 300);
@@ -218,7 +232,7 @@ const overlay = `
   await click(page.locator('[data-role="history-restore"]:not([data-source])'), 1200);
   await caption('Confirmation: the current scripts will be replaced', 2000);
   await click(page.locator('#confirmRestoreButton'), 300);
-  await page.waitForURL(`${BASE}/`);
+  await page.waitForURL(/\/en\/?(Home.*)?$/);
   await page.waitForFunction(() => typeof activeTab !== 'undefined' && activeTab === 'update.sql', null, { timeout: 15000 });
   await caption("Back to Home: the script is open in the editor again", 2600);
   await click(page.locator('#execute-btn'), 600);
@@ -232,11 +246,17 @@ const overlay = `
 
   // 9. Settings
   await caption("The configuration is edited in Settings and survives redeployments", 300);
-  await click(page.locator('a.qs-home', { hasText: 'Settings' }), 1400);
+  await openSettings('Settings');
   await caption('Left: groups and environments; right: one environment at a time', 2600);
   await click(page.locator('.qs-settings-env-link', { hasText: 'Dev2' }).first(), 1000);
-  await click(page.locator('details.qs-settings-server > summary').first(), 1000);
-  await caption('Collapsible servers, compact databases, encrypted passwords', 2600);
+  // The only server of an environment is already open: close it, then open it again
+  const server = page.locator('details.qs-settings-server').first();
+  await caption('Collapsible servers, compact databases, encrypted passwords', 1200);
+  await click(server.locator('> summary'), 1000);
+  if (!(await server.evaluate(d => d.open))) await click(server.locator('> summary'), 1400);
+  await caption('The engine is chosen per server: SQL Server, ClickHouse, PostgreSQL, MySQL or Oracle', 300);
+  await moveTo(page.locator('select.qs-settings-engine').first());
+  await wait(2800);
   await caption('The Group selector moves an environment to another group', 600);
   await moveTo(page.locator('#env-group'));
   await wait(1600);
@@ -246,6 +266,38 @@ const overlay = `
   await wait(1800);
   await click(page.locator('.qs-settings-group-link', { hasText: 'Billing' }), 1000);
   await caption('A group = one kind of database: rename it, delete it, add environments to it', 3400);
+
+  // 10. Accounts and passkeys
+  await caption('Sign-in is optional: without an account, the application is public', 300);
+  await openSettings('Users', 2400);
+  await caption('The first account is an Admin: creating it turns the sign-in on', 300);
+  await type(page.locator('#user-name'), ACCOUNT.name);
+  await type(page.locator('#user-password'), ACCOUNT.password);
+  await caption('The password is typed twice, and stored hashed', 300);
+  await type(page.locator('#user-password-confirmation'), ACCOUNT.password);
+  await click(page.locator('form[action$="/Users/Save"] button[type="submit"]'), 1200);
+  await page.waitForURL(/\/Account\/Login/);
+  await caption('Every page now asks to sign in', 1600);
+  await type(page.locator('#Username'), ACCOUNT.name);
+  await type(page.locator('#Password'), ACCOUNT.password);
+  await click(page.locator('#loginSubmit'), 1200);
+  await page.waitForSelector('#currentUser');
+  await caption('Two roles: an Admin can do everything, a User has no access to Settings', 3200);
+  await caption('Passkeys: sign in with a fingerprint, a face, a PIN or a security key', 300);
+  await type(page.locator('#passkeyName'), 'Work laptop');
+  await click(page.locator('#passkeyAdd'), 1000);
+  await page.waitForSelector('[data-role="passkey-row"]');
+  await page.locator('#passkeyAddForm').scrollIntoViewIfNeeded();
+  await caption('The passkey is added to the account', 2600);
+  await caption('Sign out, then sign in again without typing a password', 300);
+  await click(page.locator('#logoutButton'), 1400);
+  await click(page.locator('#passkeySignIn'), 1200);
+  await page.waitForSelector('#currentUser');
+  await caption('Signed in with the passkey', 2600);
+
+  // 11. Languages
+  await caption('The interface is available in English and French', 300);
+  await click(page.locator('#languageButton'), 2600);
 
   await caption('', 600);
   await context.close();

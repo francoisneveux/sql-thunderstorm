@@ -29,7 +29,7 @@ namespace SqlThunderstorm.Web.Controllers
 
             string? selectedId = id ?? visible.FirstOrDefault()?.Id;
             ExecutionRecord? selected = selectedId is null ? null : historyStore.Get(selectedId);
-            TimeZoneInfo timeZone = ClientTimeZone.From(Request);
+            TimeZoneInfo timeZone = Request.GetClientTimeZone();
             DateTimeOffset now = timeProvider.GetUtcNow();
 
             HistoryViewModel model = new()
@@ -54,7 +54,7 @@ namespace SqlThunderstorm.Web.Controllers
             ExecutionRecord? execution = historyStore.Get(id);
             IActionResult result = execution is null
                 ? NotFound()
-                : PartialView("_Execution", BuildDetail(execution, historyStore.List(), ClientTimeZone.From(Request), timeProvider.GetUtcNow()));
+                : PartialView("_Execution", BuildDetail(execution, historyStore.List(), Request.GetClientTimeZone(), timeProvider.GetUtcNow()));
 
             return result;
         }

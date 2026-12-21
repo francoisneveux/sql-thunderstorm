@@ -161,7 +161,7 @@ namespace SqlThunderstorm.Infrastructure.PostgreSql.Test
             long running;
             do
             {
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
                 DataResult check = await RunAsync(
                     $"SELECT count(*) AS c FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%{marker}%' AND query NOT LIKE '%pg_stat_activity%'");
                 running = (long)check.Tables[0].Rows[0]["c"]!;

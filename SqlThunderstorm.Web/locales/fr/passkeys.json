@@ -1,0 +1,22 @@
+{
+  "none": "Aucune passkey pour l'instant : ce compte se connecte avec son mot de passe.",
+  "name": "NOM",
+  "created": "AJOUTÉE LE",
+  "synced": "synchronisée",
+  "syncedHint": "Enregistrée par votre gestionnaire de mots de passe ou le compte de votre téléphone : utilisable sur vos autres appareils",
+  "namePlaceholder": "ex. Portable du bureau",
+  "add": "Ajouter une passkey",
+  "delete": "Supprimer la passkey",
+  "deleteTitle": "SUPPRIMER LA PASSKEY",
+  "deletePrompt": "Supprimer la passkey '{{name}}' ? Elle ne permettra plus de se connecter, et les sessions du compte se terminent. Supprimez-la aussi de l'appareil ou du gestionnaire de mots de passe.",
+  "validation": {
+    "credentialRequired": "Aucune passkey n'a été reçue",
+    "nameRequired": "Donnez un nom à la passkey",
+    "nameLength": "Le nom ne doit pas dépasser 64 caractères"
+  },
+  "client": {
+    "unsupported": "Ce navigateur ne peut pas utiliser de passkeys ici (il faut un navigateur récent et HTTPS, ou localhost).",
+    "cancelled": "Aucune passkey n'a été utilisée : la demande a été annulée ou a expiré.",
+    "failed": "La demande de passkey a échoué : {{error}}"
+  }
+}

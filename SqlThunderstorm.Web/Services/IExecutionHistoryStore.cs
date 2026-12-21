@@ -17,8 +17,8 @@ namespace SqlThunderstorm.Web.Services
 
         ExecutionRecord? Get(string id);
 
-        /// <summary>Adds a script to the execution <paramref name="id"/>, creating the execution if needed.</summary>
-        Task AppendAsync(string id, DateTimeOffset startedAt, string group, IReadOnlyList<string> environments, ExecutedScript script, CancellationToken cancellationToken);
+        /// <summary>Adds a script to the execution <paramref name="id"/>, creating the execution if needed (<paramref name="executedBy"/>: the signed-in account, null while public).</summary>
+        Task AppendAsync(string id, DateTimeOffset startedAt, string group, IReadOnlyList<string> environments, string? executedBy, ExecutedScript script, CancellationToken cancellationToken);
 
         /// <summary>Deletes the executions started more than <paramref name="olderThan"/> ago, or all of them when null.</summary>
         Task<PurgeResult> PurgeAsync(TimeSpan? olderThan, CancellationToken cancellationToken);

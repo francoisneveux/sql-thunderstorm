@@ -146,12 +146,20 @@ namespace SqlThunderstorm.Web.Hubs
         {
             try
             {
-                await historyStore.AppendAsync(state.RunId, state.StartedAt, group, environments, script, CancellationToken.None);
+                await historyStore.AppendAsync(state.RunId, state.StartedAt, group, environments, ExecutedBy(), script, CancellationToken.None);
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error saving execution {RunId} to history", state.RunId);
             }
+        }
+
+        /// <summary>Signed-in account of the connection, null while the application is public.</summary>
+        private string? ExecutedBy()
+        {
+            string? name = Context.User?.Identity?.IsAuthenticated == true ? Context.User.Identity.Name : null;
+
+            return name;
         }
 
         private ExecutionState NewState()

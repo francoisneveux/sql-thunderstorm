@@ -7,7 +7,7 @@ main README): re-record only when the demo really changes, each version stays in
 
 | File | Role |
 |---|---|
-| `record.js` | Scenario (captions in English): Home, executions, History, Settings. Writes `out/video/*.webm` and `out/events.json` (click/key times) |
+| `record.js` | Scenario (captions in English): Home, executions, History, Settings, accounts and passkeys, languages. Writes `out/video/*.webm` and `out/events.json` (click/key times) |
 | `detect.py` | Finds the clicks in the recorded frames (the yellow demo cursor grows while pressed) → `out/clicks_video.json` |
 | `sound.py` | Synthesizes clicks/keys aligned on those frames + the music, muxes them into the `.mp4` |
 | `verify_sync.py` | Checks audio/image sync of a finished video |
@@ -28,9 +28,9 @@ The dev SQL Servers must be running: `docker compose up -d` at the repository ro
 
 The version number of the header is hidden in the video, so it does not go out of date at each release.
 
-The scenario does not sign in: leave the optional authentication off (`SqlThunderstorm:Auth:Enabled`,
-the default). Record against a **fresh** app instance, so the History page only shows the executions of the
-demo (no volume: configuration seeded from `appsettings.Development.json`, empty history):
+The scenario creates the first account and a passkey (Chromium's virtual authenticator, so no system dialog
+shows), then signs in with each. Record against a **fresh** app instance, without any account, so the sign-in is
+still off and the History page only shows the executions of the demo (no volume: configuration seeded from `appsettings.Development.json`, empty history):
 
 ```bash
 # from the repository root

@@ -1,5 +1,4 @@
 @model SqlThunderstorm.Web.Models.Settings.SettingsViewModel
-@using Microsoft.AspNetCore.Mvc.ModelBinding
 @using SqlThunderstorm.Domain.Entities
 @using SqlThunderstorm.Web.Controllers
 @using SqlThunderstorm.Web.Models.Settings
@@ -18,32 +17,8 @@
     bool isNew = editor is not null && editor.OriginalName is null;
     bool isNewGroup = groupEditor is not null && groupEditor.OriginalName is null;
 
-    void FieldError(string key)
-    {
-        string? error = ErrorFor(key);
-        if (error is not null)
-        {
-            <div class="qs-field-error">@error</div>
-        }
-    }
-}
-
-@functions {
-    private string? ErrorFor(string key)
-    {
-        string? error = ViewData.ModelState.TryGetValue(key, out ModelStateEntry? entry) && entry.Errors.Count > 0
-            ? entry.Errors[0].ErrorMessage
-            : null;
-
-        return error;
-    }
-
-    private string InvalidClass(string key)
-    {
-        string css = ErrorFor(key) is null ? "" : "is-invalid";
-
-        return css;
-    }
+    // Server-side validation only: + Server, Remove, Browse... post half-filled rows, client validation would block them
+    ViewContext.ClientValidationEnabled = false;
 }
 
 <div class="qs-settings-layout">
@@ -109,13 +84,13 @@
             @if (groupEditor is not null)
             {
                 <form method="post" asp-action="SaveGroup" autocomplete="off" novalidate>
-                    <input type="hidden" name="OriginalName" value="@groupEditor.OriginalName" />
+                    <input type="hidden" asp-for="GroupEditor!.OriginalName" />
                     <input type="hidden" name="q" value="@Model.Filter" />
                     <div class="qs-settings-detail-head">
                         <div class="qs-settings-grow">
                             <label class="qs-settings-label" for="group-name">@(isNewGroup ? await settings.NewGroupAsync() : await settings.GroupAsync())</label>
-                            <input class="form-control qs-settings-env-name @InvalidClass("Name")" id="group-name" name="Name" value="@groupEditor.Name" placeholder="@await settings.GroupPlaceholderAsync()" />
-                            @{ FieldError("Name"); }
+                            <input class="form-control qs-settings-env-name" id="group-name" asp-for="GroupEditor!.Name" placeholder="@await settings.GroupPlaceholderAsync()" />
+                            <span class="qs-field-error" asp-validation-for="GroupEditor!.Name"></span>
                         </div>
                         <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-floppy"></i> @await common.SaveAsync()</button>
                         @if (!isNewGroup)
@@ -169,28 +144,27 @@
             else
             {
                 EnvironmentForm environment = editor.Environment;
-                string envPrefix = "Environment";
-
+                
                 <form method="post" asp-action="Save" autocomplete="off" novalidate>
-                    <input type="hidden" name="OriginalGroup" value="@editor.OriginalGroup" />
-                    <input type="hidden" name="OriginalName" value="@editor.OriginalName" />
+                    <input type="hidden" asp-for="Editor!.OriginalGroup" />
+                    <input type="hidden" asp-for="Editor!.OriginalName" />
                     <input type="hidden" name="q" value="@Model.Filter" />
 
                     <div class="qs-settings-detail-head">
                         <div class="qs-settings-group-select">
                             <label class="qs-settings-label" for="env-group">@await settings.GroupAsync()</label>
-                            <select class="form-select @InvalidClass("Group")" id="env-group" name="Group">
+                            <select class="form-select" id="env-group" asp-for="Editor!.Group">
                                 @foreach (string groupName in Model.GroupNames)
                                 {
                                     <option value="@groupName" selected="@string.Equals(groupName, editor.Group, StringComparison.OrdinalIgnoreCase)">@groupName</option>
                                 }
                             </select>
-                            @{ FieldError("Group"); }
+                            <span class="qs-field-error" asp-validation-for="Editor!.Group"></span>
                         </div>
                         <div class="qs-settings-grow">
                             <label class="qs-settings-label" for="env-name">@(isNew ? await settings.NewEnvironmentAsync() : await settings.EnvironmentAsync())</label>
-                            <input class="form-control qs-settings-env-name @InvalidClass($"{envPrefix}.Name")" id="env-name" name="@($"{envPrefix}.Name")" value="@environment.Name" placeholder="@await settings.EnvironmentPlaceholderAsync()" />
-                            @{ FieldError($"{envPrefix}.Name"); }
+                            <input class="form-control qs-settings-env-name" id="env-name" asp-for="Editor!.Environment.Name" placeholder="@await settings.EnvironmentPlaceholderAsync()" />
+                            <span class="qs-field-error" asp-validation-for="Editor!.Environment.Name"></span>
                         </div>
                         @* Save comes first so Enter in a field submits the form as a save. *@
                         <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-floppy"></i> @await common.SaveAsync()</button>
@@ -209,13 +183,12 @@
                         <span class="qs-panel-label">@await settings.ServersAsync()</span>
                         <button type="submit" class="btn btn-secondary btn-sm" formaction="@Url.Action("AddServer")"><i class="bi bi-plus-lg"></i> @await settings.ServerAsync()</button>
                     </div>
-                    @{ FieldError($"{envPrefix}.Servers"); }
+                    <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers"></span>
 
                     @for (int s = 0; s < environment.Servers.Count; s++)
                     {
                         ServerForm server = environment.Servers[s];
-                        string srvPrefix = $"{envPrefix}.Servers[{s}]";
-                        string srvId = $"srv-{s}";
+                                                string srvId = $"srv-{s}";
                         bool hasServerPassword = !string.IsNullOrEmpty(server.DefaultPasswordToken);
                         bool open = Model.OpenServers.Contains(s);
                         string title = string.IsNullOrWhiteSpace(server.HostName) ? await settings.NewServerAsync() : $"{server.HostName}:{server.Port}";
@@ -245,41 +218,42 @@
                                 <div class="qs-settings-server-grid">
                                     <div>
                                         <label class="qs-settings-label" for="@srvId-engine">@await settings.EngineAsync()</label>
-                                        <select class="form-select form-select-sm qs-settings-engine @InvalidClass($"{srvPrefix}.Engine")" id="@srvId-engine" name="@($"{srvPrefix}.Engine")">
+                                        <select class="form-select form-select-sm qs-settings-engine" id="@srvId-engine" asp-for="Editor!.Environment.Servers[s].Engine">
                                             @foreach (DatabaseEngine engine in Enum.GetValues<DatabaseEngine>())
                                             {
-                                                <option value="@engine" selected="@(engine == server.Engine)">@SqlThunderstorm.Web.Models.Configuration.DatabaseEngineDisplay.Label(engine)</option>
+                                                <option value="@engine">@SqlThunderstorm.Web.Models.Configuration.DatabaseEngineDisplay.Label(engine)</option>
                                             }
                                         </select>
-                                        @{ FieldError($"{srvPrefix}.Engine"); }
+                                        <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].Engine"></span>
                                     </div>
                                     <div>
                                         <label class="qs-settings-label" for="@srvId-host">@await settings.HostAsync()</label>
-                                        <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.HostName")" id="@srvId-host" name="@($"{srvPrefix}.HostName")" value="@server.HostName" placeholder="sql01.example.com" />
-                                        @{ FieldError($"{srvPrefix}.HostName"); }
+                                        <input class="form-control form-control-sm" id="@srvId-host" asp-for="Editor!.Environment.Servers[s].HostName" placeholder="sql01.example.com" />
+                                        <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].HostName"></span>
                                     </div>
                                     <div>
                                         <label class="qs-settings-label" for="@srvId-port">@await settings.PortAsync()</label>
-                                        <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.Port")" id="@srvId-port" name="@($"{srvPrefix}.Port")" value="@server.Port" type="number" min="1" max="65535"
+                                        <input class="form-control form-control-sm" id="@srvId-port" asp-for="Editor!.Environment.Servers[s].Port" type="number" min="1" max="65535"
                                                title="@await settings.PortTitleAsync()" />
-                                        @{ FieldError($"{srvPrefix}.Port"); }
+                                        <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].Port"></span>
                                     </div>
                                     <div>
                                         <label class="qs-settings-label" for="@srvId-user">@await settings.DefaultUserAsync()</label>
-                                        <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.DefaultUserName")" id="@srvId-user" name="@($"{srvPrefix}.DefaultUserName")" value="@server.DefaultUserName" />
-                                        @{ FieldError($"{srvPrefix}.DefaultUserName"); }
+                                        <input class="form-control form-control-sm" id="@srvId-user" asp-for="Editor!.Environment.Servers[s].DefaultUserName" />
+                                        <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].DefaultUserName"></span>
                                     </div>
                                     <div>
                                         <label class="qs-settings-label" for="@srvId-pwd">@await settings.DefaultPasswordAsync()</label>
-                                        <input class="form-control form-control-sm @InvalidClass($"{srvPrefix}.DefaultPassword")" id="@srvId-pwd" name="@($"{srvPrefix}.DefaultPassword")" type="password" autocomplete="new-password"
+                                        <input class="form-control form-control-sm" id="@srvId-pwd" asp-for="Editor!.Environment.Servers[s].DefaultPassword" type="password" autocomplete="new-password"
                                                placeholder="@(hasServerPassword ? await settings.PasswordUnchangedAsync() : await settings.PasswordNoneAsync())" />
-                                        <input type="hidden" name="@($"{srvPrefix}.DefaultPasswordToken")" value="@server.DefaultPasswordToken" />
+                                        @* Token and Clear: the values recomputed by the server (Normalize), never the posted ones: no asp-for *@
+                                        <input type="hidden" name="@Html.NameFor(m => m.Editor!.Environment.Servers[s].DefaultPasswordToken)" value="@server.DefaultPasswordToken" />
                                         @if (hasServerPassword)
                                         {
-                                            <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@($"{srvPrefix}.ClearDefaultPassword")" value="true" /> @await settings.ClearAsync()</label>
+                                            <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@Html.NameFor(m => m.Editor!.Environment.Servers[s].ClearDefaultPassword)" value="true" /> @await settings.ClearAsync()</label>
                                         }
-                                        <input type="hidden" name="@($"{srvPrefix}.ClearDefaultPassword")" value="false" />
-                                        @{ FieldError($"{srvPrefix}.DefaultPassword"); }
+                                        <input type="hidden" name="@Html.NameFor(m => m.Editor!.Environment.Servers[s].ClearDefaultPassword)" value="false" />
+                                        <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].DefaultPassword"></span>
                                     </div>
                                 </div>
 
@@ -287,7 +261,7 @@
                                     <span class="qs-settings-label">@await settings.DatabasesAsync()</span>
                                     <div class="qs-settings-db-actions">
                                         @* Oracle only (shown by CSS when the ENGINE select is on Oracle): a connection needs a service. *@
-                                        <input class="form-control form-control-sm qs-settings-service @InvalidClass($"{srvPrefix}.ServiceName")" name="@($"{srvPrefix}.ServiceName")"
+                                        <input class="form-control form-control-sm qs-settings-service" asp-for="Editor!.Environment.Servers[s].ServiceName"
                                                value="@ServerDatabaseSelection.DefaultServiceName(server)" placeholder="@await settings.ServicePlaceholderAsync()" aria-label="@await settings.ServiceAriaAsync()"
                                                title="@await settings.ServiceTitleAsync()" />
                                         <button type="submit" class="btn btn-secondary btn-sm" formaction="@browseUrl"
@@ -295,44 +269,44 @@
                                         <button type="submit" class="btn btn-secondary btn-sm" formaction="@Url.Action("AddDatabase", new { server = s })"><i class="bi bi-plus-lg"></i> @await settings.DatabaseAsync()</button>
                                     </div>
                                 </div>
-                                @{ FieldError($"{srvPrefix}.ServiceName"); }
-                                @{ FieldError($"{srvPrefix}.Databases"); }
+                                <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].ServiceName"></span>
+                                <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].Databases"></span>
 
                                 <div class="qs-settings-db-grid">
                                     @for (int d = 0; d < server.Databases.Count; d++)
                                     {
                                         DatabaseForm database = server.Databases[d];
-                                        string dbPrefix = $"{srvPrefix}.Databases[{d}]";
-                                        bool hasDbPassword = !string.IsNullOrEmpty(database.PasswordToken);
+                                                                                bool hasDbPassword = !string.IsNullOrEmpty(database.PasswordToken);
                                         bool hasCustomUser = !string.IsNullOrWhiteSpace(database.Username);
-                                        bool credentialsOpen = ErrorFor($"{dbPrefix}.Username") is not null || ErrorFor($"{dbPrefix}.Password") is not null;
+                                        bool credentialsOpen = ViewData.ModelState.GetFieldValidationState(Html.NameFor(m => m.Editor!.Environment.Servers[s].Databases[d].Username)) == Microsoft.AspNetCore.Mvc.ModelBinding.ModelValidationState.Invalid
+                                            || ViewData.ModelState.GetFieldValidationState(Html.NameFor(m => m.Editor!.Environment.Servers[s].Databases[d].Password)) == Microsoft.AspNetCore.Mvc.ModelBinding.ModelValidationState.Invalid;
                                         string credentialsLabel = hasCustomUser
                                             ? database.Username!
                                             : hasDbPassword ? await settings.CustomPasswordAsync() : await settings.ServerCredentialsAsync();
 
                                         <div class="qs-settings-db">
                                             <div class="qs-settings-db-row">
-                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Name")" name="@($"{dbPrefix}.Name")" value="@database.Name" placeholder="@await settings.DatabaseNameAsync()" aria-label="@await settings.DatabaseNameAsync()"
+                                                <input class="form-control form-control-sm" asp-for="Editor!.Environment.Servers[s].Databases[d].Name" placeholder="@await settings.DatabaseNameAsync()" aria-label="@await settings.DatabaseNameAsync()"
                                                        title="@await settings.DatabaseNameTitleAsync()" />
                                                 @if (server.Databases.Count > 1)
                                                 {
                                                     <button type="submit" class="qs-settings-icon-btn qs-settings-remove" title="@await settings.RemoveDatabaseAsync()" formaction="@Url.Action("RemoveDatabase", new { server = s, database = d })"><i class="bi bi-x-lg"></i></button>
                                                 }
                                             </div>
-                                            @{ FieldError($"{dbPrefix}.Name"); }
+                                            <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].Databases[d].Name"></span>
                                             <details class="qs-settings-creds" open="@credentialsOpen">
                                                 <summary class="@(hasCustomUser || hasDbPassword ? "custom" : "")"><i class="bi bi-key"></i> @credentialsLabel</summary>
-                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Username")" name="@($"{dbPrefix}.Username")" value="@database.Username" placeholder="@await settings.UserPlaceholderAsync()" aria-label="@await settings.UserAriaAsync()" />
-                                                @{ FieldError($"{dbPrefix}.Username"); }
-                                                <input class="form-control form-control-sm @InvalidClass($"{dbPrefix}.Password")" name="@($"{dbPrefix}.Password")" type="password" autocomplete="new-password" aria-label="@await settings.PasswordAriaAsync()"
+                                                <input class="form-control form-control-sm" asp-for="Editor!.Environment.Servers[s].Databases[d].Username" placeholder="@await settings.UserPlaceholderAsync()" aria-label="@await settings.UserAriaAsync()" />
+                                                <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].Databases[d].Username"></span>
+                                                <input class="form-control form-control-sm" asp-for="Editor!.Environment.Servers[s].Databases[d].Password" type="password" autocomplete="new-password" aria-label="@await settings.PasswordAriaAsync()"
                                                        placeholder="@(hasDbPassword ? await settings.PasswordUnchangedAsync() : await settings.PasswordPlaceholderAsync())" />
                                                 @if (hasDbPassword)
                                                 {
-                                                    <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@($"{dbPrefix}.ClearPassword")" value="true" /> @await settings.ClearPasswordAsync()</label>
+                                                    <label class="qs-settings-clear"><input class="form-check-input" type="checkbox" name="@Html.NameFor(m => m.Editor!.Environment.Servers[s].Databases[d].ClearPassword)" value="true" /> @await settings.ClearPasswordAsync()</label>
                                                 }
-                                                <input type="hidden" name="@($"{dbPrefix}.PasswordToken")" value="@database.PasswordToken" />
-                                                <input type="hidden" name="@($"{dbPrefix}.ClearPassword")" value="false" />
-                                                @{ FieldError($"{dbPrefix}.Password"); }
+                                                <input type="hidden" name="@Html.NameFor(m => m.Editor!.Environment.Servers[s].Databases[d].PasswordToken)" value="@database.PasswordToken" />
+                                                <input type="hidden" name="@Html.NameFor(m => m.Editor!.Environment.Servers[s].Databases[d].ClearPassword)" value="false" />
+                                                <span class="qs-field-error" asp-validation-for="Editor!.Environment.Servers[s].Databases[d].Password"></span>
                                             </details>
                                         </div>
                                     }

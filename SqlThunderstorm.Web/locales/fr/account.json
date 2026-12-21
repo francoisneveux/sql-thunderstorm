@@ -5,6 +5,7 @@
   "password": "MOT DE PASSE",
   "signIn": "Se connecter",
   "invalidCredentials": "Nom d'utilisateur ou mot de passe incorrect.",
+  "lockedOut": "Trop de tentatives échouées : ce compte est verrouillé pour un moment. Réessayez plus tard, ou demandez à un administrateur de le déverrouiller.",
   "accessDeniedTitle": "Accès refusé",
   "accessDeniedHeading": "ACCÈS REFUSÉ",
   "accessDeniedText": "Votre compte ({{user}}) n'a pas accès à cette page. Demandez à un administrateur si vous en avez besoin.",
@@ -13,6 +14,15 @@
     "userNameRequired": "Le nom d'utilisateur est obligatoire",
     "userNameLength": "Le nom d'utilisateur ne doit pas dépasser 128 caractères",
     "passwordRequired": "Le mot de passe est obligatoire",
-    "passwordLength": "Le mot de passe ne doit pas dépasser 256 caractères"
+    "passwordLength": "Le mot de passe ne doit pas dépasser 256 caractères",
+    "passkeyRequired": "Aucune passkey n'a été reçue"
+  },
+  "or": "ou",
+  "passkeySignIn": "Se connecter avec une passkey",
+  "passkeyFailed": "Cette passkey n'a pas pu être vérifiée. Réessayez, ou connectez-vous avec votre mot de passe.",
+  "client": {
+    "unsupported": "Ce navigateur ne peut pas utiliser de passkeys ici (il faut un navigateur récent et HTTPS, ou localhost).",
+    "cancelled": "Aucune passkey n'a été utilisée : la demande a été annulée ou a expiré.",
+    "failed": "La demande de passkey a échoué : {{error}}"
   }
 }

@@ -149,7 +149,7 @@ namespace SqlThunderstorm.Infrastructure.ClickHouse.Test
             ulong running;
             do
             {
-                await Task.Delay(250);
+                await Task.Delay(250, TestContext.Current.CancellationToken);
                 DataResult check = await RunAsync(
                     $"SELECT count() AS c FROM system.processes WHERE query LIKE '%{marker}%' AND query NOT LIKE '%system.processes%'");
                 running = Convert.ToUInt64(check.Tables[0].Rows[0]["c"]);

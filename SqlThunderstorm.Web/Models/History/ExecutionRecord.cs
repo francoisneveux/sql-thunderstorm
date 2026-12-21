@@ -11,6 +11,9 @@ namespace SqlThunderstorm.Web.Models.History
 
         public required IReadOnlyList<string> Environments { get; init; }
 
+        /// <summary>Name of the signed-in account that clicked Execute (or called the API); null while the application is public. Not required: executions stored before lack it.</summary>
+        public string? ExecutedBy { get; init; }
+
         public required IReadOnlyList<ExecutedScript> Scripts { get; init; }
     }
 }

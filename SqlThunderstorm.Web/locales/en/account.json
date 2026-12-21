@@ -5,6 +5,7 @@
   "password": "PASSWORD",
   "signIn": "Sign in",
   "invalidCredentials": "Invalid user name or password.",
+  "lockedOut": "Too many failed attempts: this account is locked for a while. Try again later, or ask an administrator to unlock it.",
   "accessDeniedTitle": "Access denied",
   "accessDeniedHeading": "ACCESS DENIED",
   "accessDeniedText": "Your account ({{user}}) is not allowed to open this page. Ask an administrator if you need it.",
@@ -13,6 +14,15 @@
     "userNameRequired": "User name is required",
     "userNameLength": "User name must be at most 128 characters",
     "passwordRequired": "Password is required",
-    "passwordLength": "Password must be at most 256 characters"
+    "passwordLength": "Password must be at most 256 characters",
+    "passkeyRequired": "No passkey was received"
+  },
+  "or": "or",
+  "passkeySignIn": "Sign in with a passkey",
+  "passkeyFailed": "This passkey could not be verified. Try again, or sign in with your password.",
+  "client": {
+    "unsupported": "This browser cannot use passkeys here (passkeys need a recent browser and HTTPS, or localhost).",
+    "cancelled": "No passkey was used: the request was cancelled or timed out.",
+    "failed": "The passkey request failed: {{error}}"
   }
 }

@@ -1,7 +1,7 @@
 {
   "title": "Historique",
   "heading": "HISTORIQUE",
-  "filterPlaceholder": "Filtrer groupe, env, fichier, requête",
+  "filterPlaceholder": "Filtrer groupe, env, utilisateur, fichier, requête",
   "noExecution": "Aucune exécution pour l'instant.",
   "failedCount": "{{count}} en échec",
   "panelName": "liste de l'historique",
@@ -32,6 +32,7 @@
   "purgedOlder": "{{executions}} de plus de {{days}} purgée(s), {{size}} libéré(s).",
   "execution": {
     "label": "EXÉCUTION",
+    "executedBy": "PAR",
     "group": "GROUPE",
     "environments": "ENVIRONNEMENTS",
     "size": "TAILLE",

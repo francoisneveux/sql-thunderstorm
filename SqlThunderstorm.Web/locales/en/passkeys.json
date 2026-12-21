@@ -1,0 +1,22 @@
+{
+  "none": "No passkey yet: this account signs in with its password.",
+  "name": "NAME",
+  "created": "ADDED",
+  "synced": "synced",
+  "syncedHint": "Saved by your password manager or your phone's account: usable on your other devices",
+  "namePlaceholder": "e.g. Work laptop",
+  "add": "Add a passkey",
+  "delete": "Remove passkey",
+  "deleteTitle": "REMOVE PASSKEY",
+  "deletePrompt": "Remove the passkey '{{name}}'? It can no longer be used to sign in, and the account's sessions end. Also delete it from the device or password manager.",
+  "validation": {
+    "credentialRequired": "No passkey was received",
+    "nameRequired": "Name the passkey",
+    "nameLength": "The name must be at most 64 characters"
+  },
+  "client": {
+    "unsupported": "This browser cannot use passkeys here (passkeys need a recent browser and HTTPS, or localhost).",
+    "cancelled": "No passkey was used: the request was cancelled or timed out.",
+    "failed": "The passkey request failed: {{error}}"
+  }
+}

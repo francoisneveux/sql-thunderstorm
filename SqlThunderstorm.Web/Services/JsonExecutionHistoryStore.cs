@@ -71,7 +71,7 @@ namespace SqlThunderstorm.Web.Services
             return record;
         }
 
-        public async Task AppendAsync(string id, DateTimeOffset startedAt, string group, IReadOnlyList<string> environments, ExecutedScript script, CancellationToken cancellationToken)
+        public async Task AppendAsync(string id, DateTimeOffset startedAt, string group, IReadOnlyList<string> environments, string? executedBy, ExecutedScript script, CancellationToken cancellationToken)
         {
             if (!IsValidId(id))
             {
@@ -84,7 +84,7 @@ namespace SqlThunderstorm.Web.Services
                 string filePath = FilePathOf(id);
                 ExecutionRecord? existing = Summaries().ContainsKey(id) ? ReadFile(filePath) : null;
                 ExecutionRecord record = existing is null
-                    ? new ExecutionRecord { Id = id, StartedAt = startedAt, Group = group, Environments = environments, Scripts = [script] }
+                    ? new ExecutionRecord { Id = id, StartedAt = startedAt, Group = group, Environments = environments, ExecutedBy = executedBy, Scripts = [script] }
                     : existing with { Scripts = [.. existing.Scripts, script] };
 
                 Directory.CreateDirectory(_directoryPath);
@@ -233,7 +233,7 @@ namespace SqlThunderstorm.Web.Services
                 ? ExecutionStatus.Failed
                 : executionStatus;
 
-            IEnumerable<string> searchParts = [record.Group, .. record.Environments, .. record.Scripts.Select(s => s.Source), .. record.Scripts.Select(s => s.Query)];
+            IEnumerable<string> searchParts = [record.Group, .. record.Environments, record.ExecutedBy ?? "", .. record.Scripts.Select(s => s.Source), .. record.Scripts.Select(s => s.Query)];
 
             ExecutionSummary summary = new()
             {
@@ -241,6 +241,7 @@ namespace SqlThunderstorm.Web.Services
                 StartedAt = record.StartedAt,
                 Group = record.Group,
                 Environments = record.Environments,
+                ExecutedBy = record.ExecutedBy,
                 Sources = record.Scripts.Select(s => s.Source).ToList(),
                 TargetCount = record.Scripts.Sum(s => s.Results.Count),
                 ErrorCount = record.Scripts.Sum(s => s.Results.Count(r => r.IsError)),

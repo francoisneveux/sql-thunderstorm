@@ -1,6 +1,8 @@
 @model SqlThunderstorm.Web.Models.History.ExecutionDetailViewModel
 @using Humanizer
 @using SqlThunderstorm.Web.Models.History
+@using SqlThunderstorm.Web.Services
+@inject ISqlThunderstormConfigurationStore ConfigurationStore
 
 @* One execution: header and scripts rendered here; the results themselves are embedded as JSON
    and rendered by sqlthunderstorm.js with the same engine as the Home page (modes, tabs, exports). *@
@@ -22,6 +24,10 @@
         <div class="qs-settings-env-name">@HistoryDisplay.LocalTime(execution.StartedAt, Model.TimeZone, "yyyy-MM-dd HH:mm:ss")</div>
     </div>
     <div class="qs-history-meta">
+        @if (ConfigurationStore.IsAuthEnabled() && execution.ExecutedBy is not null)
+        {
+            <span><span class="qs-settings-label">@await text.ExecutedByAsync()</span>@execution.ExecutedBy</span>
+        }
         <span><span class="qs-settings-label">@await text.GroupAsync()</span>@execution.Group</span>
         <span><span class="qs-settings-label">@await text.EnvironmentsAsync()</span>@string.Join(", ", execution.Environments)</span>
         <span><span class="qs-settings-label">@await text.SizeAsync()</span>@HistoryDisplay.FormatSize(Model.SizeBytes)</span>

@@ -371,6 +371,9 @@ html[data-theme="light"] .qs-logo-light { display: block; }
 }
 .qs-nav-link:hover { opacity: 1; background: var(--accent-soft); color: var(--text-primary); }
 .qs-nav-link.is-active { opacity: 1; color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+/* Settings menu of the header: a nav link opening a dropdown */
+.qs-nav-menu { align-self: stretch; display: flex; }
+button.qs-nav-link { background: transparent; border: none; }
 .qs-nav-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .qs-theme-toggle { display: flex; border: 1px solid var(--border-bright); overflow: hidden; }
@@ -663,6 +666,17 @@ html[data-theme="light"] .btn-close { filter: none; }
 .qs-settings-sidebar { flex: 0 0 clamp(200px, var(--qs-panel-width-settings, 270px), 60vw); min-width: 0; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
 /* Same sidebar on History, with its own width */
 .qs-history-sidebar { flex-basis: clamp(200px, var(--qs-panel-width-history, 270px), 60vw); }
+/* Users: role and password side by side */
+.qs-user-locked { color: var(--error); border-color: var(--error); }
+.qs-users-grid { display: grid; grid-template-columns: minmax(140px, 200px) minmax(200px, 320px); gap: 12px; margin-top: 16px; }
+.qs-users-confirm { grid-column: 2; }
+.qs-label-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.qs-label-row .qs-settings-label { margin-bottom: 0; }
+.qs-info { position: relative; }
+.qs-info > summary { list-style: none; cursor: pointer; color: var(--text-dim); font-size: 12px; line-height: 1; }
+.qs-info > summary::-webkit-details-marker { display: none; }
+.qs-info > summary:hover, .qs-info[open] > summary { color: var(--accent); }
+.qs-info-text { position: absolute; z-index: 10; top: calc(100% + 6px); left: -8px; width: 260px; margin: 0; padding: 8px 10px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .qs-settings-sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 14px 10px; }
 .qs-settings-count { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-dim); border: 1px solid var(--border-bright); padding: 0 6px; }
 .qs-settings-filter { position: relative; padding: 0 14px 10px; }
@@ -746,14 +760,17 @@ html[data-theme="light"] .btn-close { filter: none; }
 .qs-settings-browse-tag { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-faint); }
 .qs-settings-server-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 .qs-settings-remove:hover { border-color: var(--error); color: var(--error); }
-.qs-field-error { color: var(--error); font-size: 11px; margin-top: 3px; }
-.qs-settings-layout .form-control.is-invalid { border-color: var(--error); }
+.qs-field-error { display: block; color: var(--error); font-size: 11px; margin-top: 3px; }
+.qs-field-error.field-validation-valid { display: none; }
+.form-control.input-validation-error,
+.form-select.input-validation-error { border-color: var(--error); }
 
 /* ============================================================
    History page (reuses the Settings master-detail layout)
    ============================================================ */
 .qs-history-link-top { display: flex; align-items: center; gap: 8px; }
 .qs-history-time { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600; }
+.qs-history-user { display: inline-flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--text-secondary); }
 .qs-history-ago { margin-left: auto; font-size: 10.5px; color: var(--text-dim); }
 .qs-dot-stopped { background: var(--warning); }
 .qs-history-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -801,8 +818,25 @@ html[data-theme="light"] .btn-close { filter: none; }
 .qs-login-card { width: 100%; max-width: 360px; border: 1px solid var(--border); border-top: 2px solid var(--accent); background: var(--panel); padding: 22px 24px 24px; }
 .qs-login-head { margin-bottom: 18px; }
 .qs-user { display: inline-flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--text-dim); }
-.qs-logout-form { display: inline; margin: 0; }
-.qs-logout-btn { background: transparent; border: none; padding: 0; color: var(--text-secondary); font-size: 13px; cursor: pointer; }
+.qs-logout-form { display: flex; margin: 0; }
+.qs-logout-btn { display: flex; align-items: center; padding: 5px 10px; background: transparent; border: 1px solid var(--border-bright); color: var(--text-dim); font-size: 15px; line-height: 1; cursor: pointer; }
 .qs-logout-btn:hover { color: var(--text-primary); }
 .qs-user-role { margin-left: 4px; border: 1px solid var(--border-bright); padding: 0 5px; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+.qs-login-or { display: flex; align-items: center; gap: 10px; margin: 16px 0; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+.qs-login-or::before, .qs-login-or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+
+/* ---------- Passkeys (Settings > Users) ---------- */
+.qs-passkey-none { color: var(--text-dim); font-size: 13px; padding: 6px 0; }
+.qs-passkey-table { width: 100%; border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 11.5px; }
+.qs-passkey-table th, .qs-passkey-table td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--row-border); vertical-align: middle; }
+.qs-passkey-table th { color: var(--text-dim); font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; }
+.qs-passkey-name { color: var(--text-primary); font-weight: 600; overflow-wrap: anywhere; }
+.qs-passkey-date { color: var(--text-dim); white-space: nowrap; }
+.qs-passkey-actions { width: 1%; white-space: nowrap; text-align: right; }
+.qs-passkey-add { margin-top: 16px; }
+/* The button takes the height of the name field */
+.qs-passkey-add-row { display: flex; align-items: stretch; gap: 10px; }
+.qs-passkey-add-row .form-control { flex: 0 1 280px; }
+.qs-passkey-add-row .btn { padding-top: 0; padding-bottom: 0; }
+.qs-users-passkeys { margin-top: 28px; }
 .qs-access-denied-text { color: var(--text-secondary); font-size: 13px; line-height: 1.6; margin: 0 0 18px; }
